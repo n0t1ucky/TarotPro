@@ -10,5 +10,6 @@ contextBridge.exposeInMainWorld('api', {
   onThemeRefresh: (callback) => {
     ipcRenderer.on('theme-refresh', () => callback());
   },
+  openPopup: (payload) => ipcRenderer.invoke('open-popup', payload),
   showToast: (message, durationMs) => ipcRenderer.send('show-toast', message, durationMs)
 });

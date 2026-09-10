@@ -4,14 +4,10 @@ const statusEl = document.getElementById('status');
 const btnOmen = document.getElementById('btn-omen');
 const btnShuffle = document.getElementById('btn-shuffle');
 const btnQuit = document.getElementById('btn-quit');
-const btnByCard = document.getElementById('btn-by-card');
 const btnSave = document.getElementById('btn-save');
 const btnDeep = document.getElementById('btn-deep');
 const btnLoad = document.getElementById('btn-load');
 const btnEnd = document.getElementById('btn-end');
-const btnViewInit = document.getElementById('btn-view-init');
-const btnViewDeep = document.getElementById('btn-view-deep');
-const btnViewSummary = document.getElementById('btn-view-summary');
 const questionInput = document.getElementById('question-input');
 const deityInput = document.getElementById('deity-input');
 const btnDeityLock = document.getElementById('btn-deity-lock');
@@ -695,7 +691,6 @@ function clearInterpretState() {
   lastDeepAt = null;
   cardExplanationsEl.hidden = true;
   cardExplanationsEl.textContent = '';
-  btnByCard.classList.remove('active');
   resultEl.hidden = true;
   resultEl.textContent = '';
   deepResultEl.hidden = true;
@@ -921,6 +916,7 @@ async function interpret() {
 
     lastByCardText = buildByCardText(firstLayer);
     cardExplanationsEl.textContent = lastByCardText;
+    cardExplanationsEl.hidden = !lastByCardText;
     resultEl.textContent = content;
     showStatus(perCardMap ? '解牌完成' : '解牌完成（未依 JSON 格式回覆，無法拆分）');
     saveSpread();
@@ -938,35 +934,59 @@ async function interpret() {
   }
 }
 
-function toggleByCard() {
-  if (!lastByCardText) {
-    showStatus('尚未解牌，請先抽牌並解牌', true);
-    return;
-  }
-  const open = cardExplanationsEl.hidden;
-  cardExplanationsEl.hidden = !open;
-  cardExplanationsEl.textContent = lastByCardText;
-  btnByCard.classList.toggle('active', open);
-}
-
 function onSave() {
   const payload = saveSpread();
   const n = nodes.length;
   showStatus(`已保存（${n} 張牌${payload.interpretation ? '，含解牌結果' : ''}${payload.deepInterpretationRaw ? '，含深度解牌' : ''}${payload.summary ? '，含總結' : ''}）`);
 }
 
-// ---- 結果檢視（彈窗顯示各類解牌結果） ----
-function openResultModal(title, text) {
+// ---- 模塊摺叠/展開 + 獨立小窗 ----
+const MODULE_TITLES = {
+  result: '解讀結果',
+  deep: '深度解牌',
+  summary: '總結',
+  bycard: '逐張解釋'
+};
+
+function moduleText(name) {
+  if (name === 'result') return lastInterpretRaw;
+  if (name === 'deep') return lastDeepRaw;
+  if (name === 'summary') return lastSummaryRaw;
+  if (name === 'bycard') return lastByCardText;
+  return '';
+}
+
+function openIndependentModule(name) {
+  const title = MODULE_TITLES[name] || '結果';
+  const text = moduleText(name);
   if (!text) {
     showStatus(`${title}：尚無結果`, true);
     return;
   }
-  showModal(title, `<pre class="result-view">${escapeHtml(text)}</pre>`);
+  try {
+    window.api.openPopup({ title, text });
+  } catch (e) {
+    showStatus('開啟獨立小窗失敗', true);
+  }
 }
 
-btnViewInit.addEventListener('click', () => openResultModal('解牌結果', lastInterpretRaw));
-btnViewDeep.addEventListener('click', () => openResultModal('深度解牌', lastDeepRaw));
-btnViewSummary.addEventListener('click', () => openResultModal('總結', lastSummaryRaw));
+// 事件委派：模塊標頭的「摺叠/展開」與「獨立小窗」按鈕
+document.addEventListener('click', (e) => {
+  const popBtn = e.target.closest('.module-pop');
+  if (popBtn) {
+    const mod = popBtn.closest('.module');
+    if (mod) openIndependentModule(mod.dataset.module);
+    return;
+  }
+  const toggleBtn = e.target.closest('.module-toggle');
+  if (toggleBtn) {
+    const mod = toggleBtn.closest('.module');
+    if (mod) {
+      const collapsed = mod.classList.toggle('collapsed');
+      toggleBtn.textContent = collapsed ? '▸' : '▾';
+    }
+  }
+});
 
 // ---- 結束占卜 ----
 function buildSummaryPrompt(treeText, deityName, question, closing, initialResult, deepResult) {
@@ -1308,6 +1328,7 @@ function loadRecord(record) {
   lastSummaryRaw = record.summary || '';
   lastByCardText = buildByCardText(roots());
   cardExplanationsEl.textContent = lastByCardText;
+  cardExplanationsEl.hidden = !lastByCardText;
   resultEl.textContent = lastInterpretRaw;
   resultEl.hidden = !lastInterpretRaw;
   deepResultEl.textContent = lastDeepRaw;
@@ -1325,7 +1346,6 @@ function loadRecord(record) {
 
 // ---- 事件綁定 ----
 btnInterpret.addEventListener('click', interpret);
-btnByCard.addEventListener('click', toggleByCard);
 btnSave.addEventListener('click', onSave);
 btnDeep.addEventListener('click', startDeepInterpret);
 btnLoad.addEventListener('click', openLoadModal);

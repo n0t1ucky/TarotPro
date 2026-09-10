@@ -25,14 +25,7 @@
   <div id="toolbar2">
     <button id="btn-deep">深度解牌</button>
     <button id="btn-load">載入</button>
-    <button id="btn-by-card">逐張解釋</button>
     <button id="btn-end">結束占卜</button>
-  </div>
-
-  <div id="toolbar3">
-    <button id="btn-view-init">解牌結果</button>
-    <button id="btn-view-deep">深度結果</button>
-    <button id="btn-view-summary">總結</button>
   </div>
 
   <input id="question-input" type="text" placeholder="輸入占卜問題（可留空）" />
@@ -42,19 +35,68 @@
     <button id="btn-deity-lock" type="button" title="鎖定/解鎖輸入">鎖定</button>
   </div>
 
-  <div id="tree-canvas">
-    <div id="tree-content">
-      <svg id="tree-lines"></svg>
-      <div id="card-tip" hidden></div>
+  <div class="module module-board" data-module="board">
+    <div class="module-head">
+      <span class="module-title">牌桌</span>
+      <div class="module-actions">
+        <button class="module-toggle" title="摺叠/展開">▾</button>
+      </div>
+    </div>
+    <div class="module-content module-board-content">
+      <div id="tree-canvas">
+        <div id="tree-content">
+          <svg id="tree-lines"></svg>
+          <div id="card-tip" hidden></div>
+        </div>
+      </div>
     </div>
   </div>
 
   <div id="status"></div>
 
-  <div id="card-explanations" hidden></div>
-  <div id="interpret-result" hidden></div>
-  <div id="deep-result" hidden></div>
-  <div id="summary-result" hidden></div>
+  <div class="module" data-module="bycard">
+    <div class="module-head">
+      <span class="module-title">逐張解釋</span>
+      <div class="module-actions">
+        <button class="module-pop" title="獨立小窗">⧉</button>
+        <button class="module-toggle" title="摺叠/展開">▾</button>
+      </div>
+    </div>
+    <div class="module-content"><div id="card-explanations" hidden></div></div>
+  </div>
+
+  <div class="module" data-module="result">
+    <div class="module-head">
+      <span class="module-title">解讀結果</span>
+      <div class="module-actions">
+        <button class="module-pop" title="獨立小窗">⧉</button>
+        <button class="module-toggle" title="摺叠/展開">▾</button>
+      </div>
+    </div>
+    <div class="module-content"><div id="interpret-result" hidden></div></div>
+  </div>
+
+  <div class="module" data-module="deep">
+    <div class="module-head">
+      <span class="module-title">深度解牌</span>
+      <div class="module-actions">
+        <button class="module-pop" title="獨立小窗">⧉</button>
+        <button class="module-toggle" title="摺叠/展開">▾</button>
+      </div>
+    </div>
+    <div class="module-content"><div id="deep-result" hidden></div></div>
+  </div>
+
+  <div class="module" data-module="summary">
+    <div class="module-head">
+      <span class="module-title">總結</span>
+      <div class="module-actions">
+        <button class="module-pop" title="獨立小窗">⧉</button>
+        <button class="module-toggle" title="摺叠/展開">▾</button>
+      </div>
+    </div>
+    <div class="module-content"><div id="summary-result" hidden></div></div>
+  </div>
 
   <div id="picker-overlay" hidden>
     <div id="picker-box">

@@ -32,6 +32,9 @@
       "compact.css",
       "toast.css",
       "toast.js",
+      "popup.html",
+      "popup.js",
+      "popup-preload.js",
       "assets/**/*",
       "theme/**/*"
     ],

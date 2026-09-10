@@ -7,6 +7,7 @@ let tray = null;
 let settingsWin = null;
 let toastWin = null;
 let toastTimer = null;
+let popups = [];
 
 const HISTORY_FILE = path.join(app.getPath('userData'), 'tarot-history.json');
 const INTERPRET_LOG_FILE = path.join(app.getPath('userData'), 'interpret-log.json');
@@ -120,6 +121,31 @@ function createSettingsWindow() {
 
   settingsWin.on('closed', () => {
     settingsWin = null;
+  });
+}
+
+// 獨立的結果小窗（不依附主視窗）
+function createPopupWindow(title, text) {
+  const pop = new BrowserWindow({
+    width: 480,
+    height: 540,
+    minWidth: 240,
+    minHeight: 200,
+    title: title || '結果',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'popup-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  pop.setMenu(null);
+  pop.on('closed', () => {
+    popups = popups.filter((p) => p !== pop);
+  });
+  popups.push(pop);
+  pop.loadFile('popup.html').then(() => {
+    pop.webContents.send('popup-show', { title: title || '', text: text || '' });
   });
 }
 
@@ -262,6 +288,12 @@ ipcMain.handle('theme-refresh', () => {
     return true;
   }
   return false;
+});
+
+// 開啟獨立結果小窗
+ipcMain.handle('open-popup', (_e, payload) => {
+  createPopupWindow(payload && payload.title, payload && payload.text);
+  return true;
 });
 
 app.whenReady().then(() => {
