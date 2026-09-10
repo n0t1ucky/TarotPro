@@ -10,9 +10,7 @@ body.compact #titlebar {
   font-size: 8px;
 }
 
-body.compact #btn-quit {
-  top: 1px;
-  right: 1px;
+body.compact #titlebar-actions button {
   width: 17px;
   height: 13px;
   font-size: 10px;

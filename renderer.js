@@ -4,6 +4,8 @@ const statusEl = document.getElementById('status');
 const btnOmen = document.getElementById('btn-omen');
 const btnShuffle = document.getElementById('btn-shuffle');
 const btnQuit = document.getElementById('btn-quit');
+const btnMin = document.getElementById('btn-min');
+const btnMove = document.getElementById('btn-move');
 const btnSave = document.getElementById('btn-save');
 const btnDeep = document.getElementById('btn-deep');
 const btnLoad = document.getElementById('btn-load');
@@ -1405,6 +1407,16 @@ function init() {
   });
   btnQuit.addEventListener('click', () => {
     window.close();
+  });
+  // 最小化：縮到工作列，可點工作列/托盤圖示恢復
+  btnMin.addEventListener('click', () => {
+    window.api.minimizeWindow();
+  });
+  // 移動視窗：切換「整窗拖曳」模式
+  btnMove.addEventListener('click', () => {
+    const on = document.body.classList.toggle('move-mode');
+    btnMove.classList.toggle('active', on);
+    showStatus(on ? '移動視窗模式：拖曳視窗任意處即可移動' : '已結束移動視窗模式');
   });
   // 主題刷新：強制保存目前牌桌後重載主視窗以套用新主題
   window.api.onThemeRefresh(async () => {

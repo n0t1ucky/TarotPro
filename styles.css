@@ -41,11 +41,14 @@ body {
   color: #c9b7f0;
 }
 
-#btn-quit {
+#titlebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   -webkit-app-region: no-drag;
-  position: absolute;
-  top: 2px;
-  right: 2px;
+}
+
+#titlebar-actions button {
   width: 22px;
   height: 20px;
   display: flex;
@@ -59,11 +62,36 @@ body {
   cursor: pointer;
   border-radius: 4px;
   line-height: 1;
+  padding: 0;
+  -webkit-app-region: no-drag;
+}
+
+#titlebar-actions button:hover {
+  background: rgba(255, 255, 255, 0.25);
 }
 
 #btn-quit:hover {
   background: #e81123;
   color: #fff;
+}
+
+#btn-move.active {
+  background: rgba(80, 140, 255, 0.75);
+  color: #fff;
+}
+
+/* 移動視窗模式：整窗可拖曳（互動元件除外） */
+body.move-mode {
+  -webkit-app-region: drag;
+}
+
+body.move-mode button,
+body.move-mode input,
+body.move-mode select,
+body.move-mode .tree-card,
+body.move-mode .module-toggle,
+body.move-mode .module-pop {
+  -webkit-app-region: no-drag;
 }
 
 #toolbar {

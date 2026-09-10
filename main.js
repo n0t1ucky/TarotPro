@@ -79,7 +79,7 @@ function createWindow() {
     resizable: true,
     minWidth: 300,
     minHeight: 260,
-    skipTaskbar: true,
+    skipTaskbar: false,
     hasShadow: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -153,7 +153,27 @@ function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray-32.png'));
   tray = new Tray(icon);
   tray.setToolTip('TarotPro');
+  // 點擊托盤圖示：重新顯示主視窗（最小化/隱藏後可由此恢復）
+  tray.on('click', () => {
+    if (win && !win.isDestroyed()) {
+      win.show();
+      win.focus();
+    } else {
+      createWindow();
+    }
+  });
   const menu = Menu.buildFromTemplate([
+    {
+      label: '顯示主視窗',
+      click: () => {
+        if (win && !win.isDestroyed()) {
+          win.show();
+          win.focus();
+        } else {
+          createWindow();
+        }
+      }
+    },
     {
       label: '設置',
       click: () => {
@@ -294,6 +314,13 @@ ipcMain.handle('theme-refresh', () => {
 ipcMain.handle('open-popup', (_e, payload) => {
   createPopupWindow(payload && payload.title, payload && payload.text);
   return true;
+});
+
+// 主視窗最小化（縮到工作列，可點工作列/托盤圖示恢復）
+ipcMain.on('window-minimize', () => {
+  if (win && !win.isDestroyed()) {
+    win.minimize();
+  }
 });
 
 app.whenReady().then(() => {
