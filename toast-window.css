@@ -1,43 +1,63 @@
 html,
 body {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  overflow: hidden;
   width: 100%;
   height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
 }
 
 body {
   display: flex;
   align-items: center;
   justify-content: center;
+  font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
 }
 
 .toast {
-  max-width: 100%;
-  white-space: nowrap;
-  background: rgba(20, 22, 30, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 6px;
-  padding: 8px 14px;
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100vw - 12px);
+  padding: 7px 13px 7px 11px;
+  overflow: hidden;
+  border: 1px solid rgba(233, 199, 143, 0.3);
+  border-radius: 11px;
+  background-color: rgba(12, 13, 31, 0.97);
+  background-image: linear-gradient(135deg, rgba(233, 199, 143, 0.11), rgba(116, 97, 199, 0.08));
+  color: #f5f0fc;
+  font-size: 11.5px;
   line-height: 1.4;
-  color: #fff;
-  font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   cursor: pointer;
   user-select: text;
-  animation: toast-in 0.2s ease-out;
+  animation: toast-in 0.26s cubic-bezier(0.22, 0.82, 0.28, 1);
+}
+
+.toast::before {
+  content: '✦';
+  flex: 0 0 auto;
+  color: #e9c78f;
+  font-size: 9px;
+  text-shadow: 0 0 9px rgba(233, 199, 143, 0.55);
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(7px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
   }
 }

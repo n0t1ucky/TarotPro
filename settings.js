@@ -26,9 +26,33 @@ const MODEL_KEY = 'api.model';
 function showMsg(text, isError) {
   msg.textContent = text;
   msg.classList.toggle('error', !!isError);
+  msg.title = text || '';
   if (text && typeof showToast === 'function') {
     showToast(text);
   }
+}
+
+// 以與主視窗一致的排版呈現解讀（可使用 lib/result-view.js 的結構化結果）
+function renderInterpretation(el, raw) {
+  if (!el) return;
+  const rawText = String(raw || '');
+  if (rawText && window.TarotView) {
+    let parsed = null;
+    if (window.TarotCore) parsed = window.TarotCore.parseInterpretJson(rawText);
+    const kind = parsed ? (window.TarotView.detectKind(parsed) || 'plain') : 'summary';
+    window.TarotView.render(el, rawText, parsed, kind);
+    return;
+  }
+  if (window.TarotView) window.TarotView.clearView(el);
+  el.textContent = rawText;
+}
+
+function setResultMessage(el, text, isError) {
+  if (!el) return;
+  if (window.TarotView) window.TarotView.clearView(el);
+  el.classList.toggle('is-error', !!isError);
+  el.textContent = text || '';
+  el.hidden = false;
 }
 
 function baseUrl() {
@@ -60,6 +84,7 @@ async function connect() {
     return;
   }
   btnConnect.disabled = true;
+  btnConnect.textContent = '連接中…';
   showMsg('連接中...');
   try {
     const res = await fetch(`${url}/models`, {
@@ -92,6 +117,7 @@ async function connect() {
     showMsg(`連接失敗：${e.message}`, true);
   } finally {
     btnConnect.disabled = false;
+    btnConnect.textContent = '連接';
   }
 }
 
@@ -100,6 +126,12 @@ modelSelect.addEventListener('change', () => {
 });
 
 btnConnect.addEventListener('click', connect);
+tokenInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) connect();
+});
+baseUrlInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) connect();
+});
 
 // 解牌
 const TAROT_SYSTEM_PROMPT =
@@ -122,6 +154,7 @@ function buildInterpretPrompt(cards, question) {
 
 async function interpret() {
   let cards = null;
+  let targetRoundId = '';
   try {
     const history = await window.api.historyGetAll();
     const today = getDayKey();
@@ -131,7 +164,10 @@ async function interpret() {
       return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` === today;
     });
     if (todayEntries.length > 0) {
-      cards = todayEntries[todayEntries.length - 1].cards || null;
+      const last = todayEntries[todayEntries.length - 1];
+      cards = last.cards || null;
+      // 帶上輪次 ID，確保解讀結果寫回正確的那筆記錄（不會因為找不到而無聲失敗）
+      targetRoundId = last.roundId || '';
     }
   } catch (e) {
     cards = null;
@@ -148,8 +184,8 @@ async function interpret() {
     return;
   }
   btnInterpret.disabled = true;
-  resultEl.hidden = false;
-  resultEl.textContent = '解牌中，請稍候...';
+  btnInterpret.textContent = '解讀中…';
+  setResultMessage(resultEl, '解牌中，請稍候...', false);
   showMsg('');
   try {
     const res = await fetch(`${url}/chat/completions`, {
@@ -176,18 +212,27 @@ async function interpret() {
     if (!content) {
       throw new Error('回應中沒有解牌內容');
     }
-    resultEl.textContent = content;
+    renderInterpretation(resultEl, content);
+    resultEl.classList.remove('is-error');
     // 寫入今日解讀與歷史記錄
-    todayInterpretEl.textContent = content;
+    renderInterpretation(todayInterpretEl, content);
     try {
-      await window.api.historyUpdateInterpretation({ cards, interpretation: content });
+      const ok = await window.api.historyUpdateInterpretation({
+        roundId: targetRoundId,
+        cards,
+        interpretation: content
+      });
+      if (ok === false) {
+        showMsg('解讀完成，但寫入歷史記錄失敗（找不到對應記錄）', true);
+      }
     } catch (e) {
-      // 忽略歷史寫入失敗
+      showMsg('解讀完成，但寫入歷史記錄失敗：' + e.message, true);
     }
   } catch (e) {
-    resultEl.textContent = `解牌失敗：${e.message}`;
+    setResultMessage(resultEl, `解牌失敗：${e.message}`, true);
   } finally {
     btnInterpret.disabled = false;
+    btnInterpret.textContent = '解讀今日抽牌';
   }
 }
 
@@ -218,10 +263,11 @@ async function loadToday() {
     if (todayEntries.length > 0) {
       const last = todayEntries[todayEntries.length - 1];
       todayCardsEl.textContent = last.cards || '（無牌面記錄）';
-      todayInterpretEl.textContent = last.interpretation || '尚無解讀';
+      if (last.interpretation) renderInterpretation(todayInterpretEl, last.interpretation);
+      else setResultMessage(todayInterpretEl, '尚無解讀', false);
     } else {
       todayCardsEl.textContent = '尚未抽牌';
-      todayInterpretEl.textContent = '尚無解讀';
+      setResultMessage(todayInterpretEl, '尚無解讀', false);
     }
   } catch (e) {
     todayCardsEl.textContent = '讀取失敗';
@@ -239,17 +285,18 @@ async function showHistory() {
   btnHistory.disabled = true;
   try {
     const history = await window.api.historyGetAll();
+    let reversed = [];
     if (history.length === 0) {
       historyListEl.innerHTML = '<div class="history-entry">尚無抽牌記錄</div>';
     } else {
-      const reversed = [...history].reverse();
+      reversed = [...history].reverse();
       historyListEl.innerHTML = reversed.map((r, i) => {
         const cards = r.cards
           ? `<div class="history-cards">${escapeHtml(r.cards)}</div>`
           : '<div class="history-cards">（無牌面記錄）</div>';
         const hasInterp = !!r.interpretation;
         const interpBody = hasInterp
-          ? `<div class="history-interpretation">${escapeHtml(r.interpretation)}</div>`
+          ? `<div class="history-interpretation reading-body">${escapeHtml(r.interpretation)}</div>`
           : '<div class="history-interpretation" style="color:#9aa0b4;">（尚未解讀）</div>';
         const chevron = hasInterp ? '▸' : '';
         return (
@@ -266,7 +313,12 @@ async function showHistory() {
     btnHistory.textContent = '隱藏歷史記錄';
 
     // 點擊牌面標題展開/折疊解牌
-    historyListEl.querySelectorAll('.history-entry').forEach((entry) => {
+    historyListEl.querySelectorAll('.history-entry').forEach((entry, i) => {
+      const rec = reversed[i];
+      if (rec && rec.interpretation) {
+        const host = entry.querySelector('.history-interpretation');
+        if (host) renderInterpretation(host, rec.interpretation);
+      }
       const head = entry.querySelector('.history-head');
       if (!head) return;
       const wrap = entry.querySelector('.history-interp-wrap');

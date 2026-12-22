@@ -1,6 +1,26 @@
 const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { createHistoryStore } = require('./history-store');
+
+// 啟動前的環境檢查：若 Electron 被當成純 Node.js 執行（例如環境中帶有
+// ELECTRON_RUN_AS_NODE=1 且被子行程繼承），require('electron') 只會回傳執行檔路徑，
+// app 會是 undefined，接著存取 app.getPath() 就會噴出難以理解的 TypeError。
+// 這裡先給出明確的訊息與解法，而不是丟出看不懂的堆疊。
+if (!app || typeof app.getPath !== 'function') {
+  console.error('[TarotPro] Electron 沒有以正常模式啟動（目前被當成純 Node.js 執行）。');
+  if (process.env.ELECTRON_RUN_AS_NODE) {
+    console.error('[TarotPro] 偵測到環境變數 ELECTRON_RUN_AS_NODE=' + process.env.ELECTRON_RUN_AS_NODE +
+      '；請移除它，或直接使用 npm start（npm start 會自動移除這個變數）。');
+  } else {
+    console.error('[TarotPro] 請使用 npm start 啟動，不要直接以 node main.js 執行。');
+  }
+  process.exit(1);
+}
+// 已正常啟動時，仍清掉這個變數，避免它影響後續在 main 行程中建立的子行程
+if (process.env.ELECTRON_RUN_AS_NODE) {
+  delete process.env.ELECTRON_RUN_AS_NODE;
+}
 
 let win = null;
 let tray = null;
@@ -12,6 +32,9 @@ let popups = [];
 const HISTORY_FILE = path.join(app.getPath('userData'), 'tarot-history.json');
 const INTERPRET_LOG_FILE = path.join(app.getPath('userData'), 'interpret-log.json');
 const CONFIG_FILE = path.join(app.getPath('userData'), 'window-config.json');
+
+// 歷史記錄：所有讀寫都經過同一個儲存體（序列化 + 原子寫入 + 不完整資料不覆蓋）
+const historyStore = createHistoryStore({ filePath: HISTORY_FILE });
 
 const WINDOW_PRESETS = {
   standard: { width: 760, height: 540, label: '標準' },
@@ -31,17 +54,7 @@ function writeConfig(config) {
 }
 
 function readHistory() {
-  try {
-    const raw = fs.readFileSync(HISTORY_FILE, 'utf8');
-    const data = JSON.parse(raw);
-    return Array.isArray(data) ? data : [];
-  } catch (e) {
-    return [];
-  }
-}
-
-function writeHistory(records) {
-  fs.writeFileSync(HISTORY_FILE, JSON.stringify(records, null, 2), 'utf8');
+  return historyStore.getAll();
 }
 
 function readInterpretLog() {
@@ -54,8 +67,15 @@ function readInterpretLog() {
   }
 }
 
+// 原子寫入：先寫暫存檔再 rename，避免寫到一半中斷而損毀整個檔案
+function writeFileAtomic(filePath, contents) {
+  const tmpPath = `${filePath}.tmp`;
+  fs.writeFileSync(tmpPath, contents, 'utf8');
+  fs.renameSync(tmpPath, filePath);
+}
+
 function writeInterpretLog(entries) {
-  fs.writeFileSync(INTERPRET_LOG_FILE, JSON.stringify(entries, null, 2), 'utf8');
+  writeFileAtomic(INTERPRET_LOG_FILE, JSON.stringify(entries, null, 2));
 }
 
 function createWindow() {
@@ -125,7 +145,7 @@ function createSettingsWindow() {
 }
 
 // 獨立的結果小窗（不依附主視窗）
-function createPopupWindow(title, text) {
+function createPopupWindow(title, text, kind) {
   const pop = new BrowserWindow({
     width: 480,
     height: 540,
@@ -145,7 +165,7 @@ function createPopupWindow(title, text) {
   });
   popups.push(pop);
   pop.loadFile('popup.html').then(() => {
-    pop.webContents.send('popup-show', { title: title || '', text: text || '' });
+    pop.webContents.send('popup-show', { title: title || '', text: text || '', kind: kind || '' });
   });
 }
 
@@ -312,7 +332,7 @@ ipcMain.handle('theme-refresh', () => {
 
 // 開啟獨立結果小窗
 ipcMain.handle('open-popup', (_e, payload) => {
-  createPopupWindow(payload && payload.title, payload && payload.text);
+  createPopupWindow(payload && payload.title, payload && payload.text, payload && payload.kind);
   return true;
 });
 
@@ -334,6 +354,23 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   app.quit();
+});
+
+// 結束前確認所有歷史記錄寫入都已完成，避免關閉時遺失剛保存的內容
+let quitFlushed = false;
+app.on('before-quit', (event) => {
+  if (quitFlushed) return;
+  event.preventDefault();
+  historyStore.flush().then(
+    () => {
+      quitFlushed = true;
+      app.quit();
+    },
+    () => {
+      quitFlushed = true;
+      app.quit();
+    }
+  );
 });
 
 // 窗口尺寸
@@ -368,85 +405,28 @@ ipcMain.handle('history-get-all', () => {
 });
 
 ipcMain.handle('history-add', (_e, entry) => {
-  const records = readHistory();
-  const item = {
-    timestamp: entry.timestamp || new Date().toISOString(),
-    roundId: entry.roundId || '',
-    cards: entry.cards || '',
-    interpretation: entry.interpretation || ''
-  };
-  records.push(item);
-  writeHistory(records);
-  return item;
+  return historyStore.add(entry);
 });
 
 // 更新某個輪次的牌面清單（每次抽一張後累加）
 ipcMain.handle('history-update-cards', (_e, { roundId, cards }) => {
   if (!roundId) return false;
-  const records = readHistory();
-  for (let i = records.length - 1; i >= 0; i--) {
-    if (records[i].roundId === roundId) {
-      records[i].cards = cards;
-      writeHistory(records);
-      return true;
-    }
-  }
-  return false;
+  return historyStore.updateCards({ roundId, cards });
 });
 
 ipcMain.handle('history-update-interpretation', (_e, { roundId, cards, interpretation }) => {
-  const records = readHistory();
-  // 優先依輪次 ID 更新
-  if (roundId) {
-    for (let i = records.length - 1; i >= 0; i--) {
-      if (records[i].roundId === roundId) {
-        records[i].interpretation = interpretation;
-        writeHistory(records);
-        return true;
-      }
-    }
-    return false;
-  }
-  // 相容舊行為：找最近的、尚未有解讀、且牌面相符的記錄
-  for (let i = records.length - 1; i >= 0; i--) {
-    const r = records[i];
-    if (r.cards === cards && !r.interpretation) {
-      r.interpretation = interpretation;
-      writeHistory(records);
-      return true;
-    }
-  }
-  return false;
+  return historyStore.updateInterpretation({ roundId, cards, interpretation });
 });
 
 // 保存牌陣（含解牌結果，如有）；以 roundId 為準 upsert
-ipcMain.handle('history-save', (_e, entry) => {
-  const records = readHistory();
-  const idx = records.findIndex((r) => r.roundId === entry.roundId);
-  const item = {
-    timestamp: new Date().toISOString(),
-    roundId: entry.roundId || '',
-    cards: entry.cards || '',
-    spread: entry.spread || null,
-    interpretation: entry.interpretation || '',
-    interpretationJson: entry.interpretationJson || null,
-    interpretedAt: entry.interpretedAt || null,
-    deepInterpretationRaw: entry.deepInterpretationRaw || '',
-    deepInterpretationJson: entry.deepInterpretationJson || null,
-    deepInterpretedAt: entry.deepInterpretedAt || null,
-    completed: !!entry.completed,
-    completedAt: entry.completedAt || null,
-    closing: entry.closing || '',
-    summary: entry.summary || ''
-  };
-  if (idx >= 0) {
-    const prev = records[idx];
-    records[idx] = { ...prev, ...item, timestamp: prev.timestamp || item.timestamp };
-  } else {
-    records.push(item);
+// 回傳 { ok, record } 或 { ok:false, error }，讓 renderer 能確認是否真的寫入成功
+ipcMain.handle('history-save', async (_e, entry) => {
+  try {
+    const record = await historyStore.save(entry || {});
+    return { ok: true, record };
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || String(e) };
   }
-  writeHistory(records);
-  return item;
 });
 
 // 解牌日誌

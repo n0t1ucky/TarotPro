@@ -1,123 +1,318 @@
-/* 緊湊模式：較窄視窗 */
+/* Compact window mode (applied by renderer.js when window width < 440px) */
 
-body.compact {
-  border-radius: 6px;
+body.compact #app {
+  border-radius: 14px;
 }
 
 body.compact #titlebar {
-  height: 15px;
-  padding: 0 2px 0 4px;
-  font-size: 8px;
+  flex-basis: 34px;
+  height: 34px;
+  padding: 0 6px 0 9px;
+}
+
+body.compact .brand {
+  gap: 7px;
+}
+
+body.compact .brand-mark {
+  width: 21px;
+  height: 21px;
+  flex-basis: 21px;
+}
+
+body.compact #app-title {
+  font-size: 13.5px;
+  letter-spacing: 0.04em;
+}
+
+body.compact .brand-subtitle {
+  display: none;
+}
+
+body.compact .titlebar-caption {
+  display: none;
+}
+
+body.compact #titlebar-actions {
+  gap: 1px;
 }
 
 body.compact #titlebar-actions button {
-  width: 17px;
-  height: 13px;
-  font-size: 10px;
+  width: 25px;
+  height: 24px;
+  border-radius: 7px;
 }
 
-body.compact #toolbar {
-  gap: 4px;
-  padding: 2px 4px 4px;
+body.compact #titlebar-actions svg {
+  width: 12px;
+  height: 12px;
 }
 
-body.compact #toolbar button {
-  padding: 4px 0;
-  font-size: 10px;
-  border-radius: 4px;
+body.compact #command-bar {
+  gap: 6px;
+  padding: 0 8px 8px;
 }
 
+body.compact #toolbar,
 body.compact #toolbar2 {
-  gap: 4px;
-  padding: 0 4px 4px;
+  gap: 5px;
 }
 
-body.compact #toolbar2 button {
-  padding: 3px 0;
-  font-size: 10px;
-  border-radius: 4px;
+body.compact .btn {
+  height: 32px;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 9px;
+  font-size: 11px;
 }
 
-body.compact #toolbar3 {
-  gap: 4px;
-  padding: 0 4px 4px;
+body.compact .btn-icon {
+  width: 14px;
+  height: 14px;
 }
 
-body.compact #toolbar3 button {
-  padding: 2px 0;
-  font-size: 9px;
-  border-radius: 4px;
+body.compact .btn-small {
+  height: 29px;
+  padding: 0 11px;
+  font-size: 11px;
 }
 
-body.compact #question-input {
-  margin: 0 4px 4px;
-  font-size: 10px;
-  padding: 3px 5px;
+body.compact .composer {
+  gap: 5px;
+  margin: 0 8px 8px;
+  padding: 6px;
+  border-radius: 12px;
 }
 
-body.compact #deity-row {
-  gap: 4px;
-  margin: 0 4px 4px;
+body.compact .composer-field {
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+}
+
+body.compact .field-icon {
+  width: 14px;
+  height: 14px;
+}
+
+body.compact .composer-field input {
+  font-size: 11.5px;
 }
 
 body.compact #deity-input {
-  font-size: 10px;
-  padding: 3px 5px;
+  font-size: 11px;
+}
+
+body.compact .composer-enter-hint {
+  display: none;
+}
+
+body.compact #deity-row {
+  gap: 5px;
 }
 
 body.compact #btn-deity-lock {
-  min-width: 40px;
-  padding: 3px 6px;
-  font-size: 10px;
-  border-radius: 3px;
-}
-
-body.compact #tree-canvas {
-  margin: 0 4px;
-  border-radius: 4px;
-}
-
-body.compact .tree-card .card-name {
-  font-size: 9px;
+  height: 30px;
+  min-width: 44px;
+  padding: 0 8px;
+  border-radius: 9px;
+  font-size: 10.5px;
 }
 
 body.compact #status {
-  min-height: 12px;
-  font-size: 8px;
-  line-height: 1.3;
-  padding: 0 4px 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-body.compact #card-explanations {
-  max-height: 90px;
-  margin: 0 4px 4px;
-  padding: 5px;
-  font-size: 9px;
-}
-
-body.compact #interpret-result,
-body.compact #deep-result,
-body.compact #summary-result {
-  max-height: 130px;
-  margin: 0 4px 4px;
-  padding: 5px;
-  font-size: 9px;
-}
-
-body.compact #card-tip {
-  max-width: 200px;
-  font-size: 9px;
-  padding: 6px;
-}
-
-body.compact .picker-card {
+  flex-basis: 23px;
+  height: 23px;
+  padding: 0 10px 7px;
   font-size: 10px;
-  padding: 4px 8px;
+  line-height: 16px;
+}
+
+body.compact .module-title {
+  font-size: 12px;
+}
+
+body.compact .module-board > .module-head {
+  padding: 7px 8px 7px 11px;
+}
+
+body.compact .module-hint {
+  display: none;
+}
+
+body.compact .module-board {
+  height: 235px;
+  min-height: 235px;
+}
+
+body.compact .module-toggle,
+body.compact .module-pop {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+body.compact .empty-cards {
+  width: 92px;
+  height: 66px;
+  margin-bottom: 6px;
+}
+
+body.compact .empty-card {
+  width: 33px;
+  height: 52px;
+  border-radius: 6px;
+}
+
+body.compact .empty-card--left {
+  transform: translate(-50%, -50%) translateX(-21px) rotate(-16deg);
+}
+
+body.compact .empty-card--right {
+  transform: translate(-50%, -50%) translateX(21px) rotate(16deg);
+}
+
+body.compact .empty-eyebrow {
+  font-size: 8px;
+}
+
+body.compact .empty-title {
+  font-size: 14.5px;
+}
+
+body.compact .empty-copy {
+  display: none;
+}
+
+body.compact .empty-title {
+  margin-bottom: 9px;
+}
+
+body.compact .reading-tabs {
+  gap: 2px;
+  padding: 5px 5px 4px;
+}
+
+body.compact .reading-tab {
+  padding: 6px 3px 7px;
+  border-radius: 8px;
+  font-size: 11px;
+}
+
+body.compact .reading-module .module-head {
+  padding: 7px 8px 6px 11px;
+}
+
+body.compact .reading-module .module-title {
+  font-size: 12px;
+}
+
+body.compact .reading-module .reading-body {
+  padding: 10px 11px 12px;
+}
+
+body.compact .reading-body {
+  font-size: 11.5px;
+  line-height: 1.72;
+}
+
+body.compact .result-view {
+  gap: 11px;
+}
+
+body.compact .result-paragraph,
+body.compact .result-list-item,
+body.compact .result-card-text {
+  font-size: 11.2px;
+  line-height: 1.72;
+}
+
+body.compact .result-card {
+  padding: 8px 9px 9px;
+}
+
+body.compact .result-card-name {
+  font-size: 10.8px;
+}
+
+body.compact .result-section-heading {
+  font-size: 11px;
+}
+
+body.compact #picker-box,
+body.compact #modal-box {
+  border-radius: 13px;
 }
 
 body.compact #picker-head {
+  padding: 11px 10px 9px 12px;
+}
+
+body.compact #modal-head {
+  padding: 10px 10px 9px 12px;
+}
+
+body.compact #picker-title,
+body.compact #modal-title {
+  font-size: 13px;
+}
+
+body.compact .picker-subtitle {
+  font-size: 9.5px;
+}
+
+body.compact .picker-hint {
+  gap: 12px;
+  padding: 7px 12px 8px;
+  font-size: 9.5px;
+}
+
+body.compact #picker-grid {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 5px;
+  padding: 9px 10px 12px;
+}
+
+body.compact .picker-card {
+  min-height: 35px;
+  padding: 6px 7px;
+  border-radius: 8px;
   font-size: 11px;
+}
+
+body.compact .picker-card.with-thumb {
+  gap: 6px;
+  height: 62px;
+  min-height: 62px;
+  padding: 4px 6px;
+}
+
+body.compact .picker-card.with-thumb .picker-thumb {
+  flex-basis: 31px;
+  width: 31px;
+  height: 52px;
+}
+
+body.compact .picker-card.with-thumb .picker-name {
+  font-size: 10px;
+}
+
+body.compact #modal-body {
+  gap: 8px;
+  padding: 11px 12px 12px;
+}
+
+body.compact #modal-body input[type="text"],
+body.compact #modal-body select {
+  height: 34px;
+  font-size: 12px;
+}
+
+body.compact .modal-actions button {
+  height: 33px;
+  font-size: 12px;
+}
+
+body.compact .load-list {
+  max-height: 250px;
 }

@@ -3,89 +3,139 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src *;" />
+  <meta name="color-scheme" content="dark" />
   <title>設置</title>
+  <link rel="stylesheet" href="styles/tokens.css" />
   <link rel="stylesheet" href="settings.css" />
+  <link rel="stylesheet" href="styles/result-content.css" />
   <link rel="stylesheet" href="toast.css" />
 </head>
 <body>
-  <h1>設置</h1>
+  <div class="settings-page">
+    <header class="settings-header">
+      <div class="settings-title">
+        <span class="settings-sigil" aria-hidden="true">✦</span>
+        <div>
+          <p class="settings-kicker">TAROTPRO · ATELIER</p>
+          <h1>設置</h1>
+        </div>
+      </div>
+      <p class="settings-lede">調整你的解讀夥伴、牌桌與每日籤詩。</p>
+    </header>
 
-  <div class="field">
-    <label for="api-token">API Token</label>
-    <input id="api-token" type="password" placeholder="輸入 API token" />
+    <main class="settings-main">
+      <section class="settings-card" aria-labelledby="sec-api">
+        <div class="card-heading">
+          <span class="card-index">01</span>
+          <div>
+            <h2 id="sec-api">月相的連結</h2>
+            <p>連接 OpenAI 相容的 API 服務</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="api-token">API Token</label>
+          <input id="api-token" type="password" placeholder="輸入 API token" autocomplete="off" spellcheck="false" />
+        </div>
+
+        <div class="field">
+          <label for="api-base-url">BASE URL <span class="label-hint">OpenAI 格式</span></label>
+          <div class="row">
+            <input id="api-base-url" type="text" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" />
+            <button id="btn-connect" type="button">連接</button>
+          </div>
+        </div>
+
+        <div class="field" id="model-field" style="display:none;">
+          <label for="model-select">選擇模型</label>
+          <select id="model-select"></select>
+        </div>
+      </section>
+
+      <section class="settings-card" aria-labelledby="sec-table">
+        <div class="card-heading">
+          <span class="card-index">02</span>
+          <div>
+            <h2 id="sec-table">牌桌的偏好</h2>
+            <p>視窗尺寸、抽牌上限與牌面主題</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="win-size-select">主視窗尺寸</label>
+          <select id="win-size-select"></select>
+        </div>
+
+        <div class="field field--split">
+          <div>
+            <label for="root-limit">第一層卡牌上限</label>
+            <p class="field-hint">首次抽牌最多可放幾張，1–78。</p>
+          </div>
+          <input id="root-limit" type="number" min="1" max="78" value="6" />
+        </div>
+
+        <div class="field">
+          <label for="theme-select">主題</label>
+          <div class="row">
+            <select id="theme-select">
+              <option value="minimal">極簡 · 月相牌背</option>
+              <option value="classic">經典 · 偉特卡面</option>
+            </select>
+            <button id="btn-theme-apply" type="button">刷新並套用</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-card" aria-labelledby="sec-today">
+        <div class="card-heading">
+          <span class="card-index">03</span>
+          <div>
+            <h2 id="sec-today">今日的籤詩</h2>
+            <p>回顧今天抽出的牌，或請 AI 為你解讀</p>
+          </div>
+        </div>
+
+        <button id="btn-interpret" class="btn-settings btn-settings--gold" type="button">解讀今日抽牌</button>
+        <div id="result" class="result result--reading reading-body" role="status" aria-live="polite" hidden></div>
+
+        <div class="soft-divider"></div>
+
+        <div class="field">
+          <span class="field-label">今日抽牌</span>
+          <div id="today-cards" class="result info">尚未抽牌</div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">今日解讀</span>
+          <div id="today-interpret" class="result info reading-body">尚無解讀</div>
+        </div>
+      </section>
+
+      <section class="settings-card" aria-labelledby="sec-archive">
+        <div class="card-heading">
+          <span class="card-index">04</span>
+          <div>
+            <h2 id="sec-archive">記憶的卷軸</h2>
+            <p>翻閱先前的抽牌與每次解讀的往來紀錄</p>
+          </div>
+        </div>
+
+        <button id="btn-history" class="btn-settings" type="button">顯示歷史記錄</button>
+        <div id="history-list" class="result result--list" hidden></div>
+
+        <div class="soft-divider"></div>
+
+        <button id="btn-log" class="btn-settings" type="button">解牌日誌</button>
+        <div id="log-list" class="result result--list" hidden></div>
+      </section>
+
+      <div id="msg" role="status" aria-live="polite"></div>
+      <p class="settings-footnote">TarotPro <span>✦</span> Nocturne Atelier</p>
+    </main>
   </div>
 
-  <div class="field">
-    <label for="api-base-url">BASE URL (OpenAI 格式)</label>
-    <div class="row">
-      <input id="api-base-url" type="text" placeholder="https://api.example.com/v1" />
-      <button id="btn-connect">連接</button>
-    </div>
-  </div>
-
-  <div class="field" id="model-field" style="display:none;">
-    <label for="model-select">選擇模型</label>
-    <select id="model-select"></select>
-  </div>
-
-  <hr />
-
-  <div class="field">
-    <label for="win-size-select">主視窗尺寸</label>
-    <select id="win-size-select"></select>
-  </div>
-
-  <div class="field">
-    <label for="root-limit">第一層卡牌上限</label>
-    <input id="root-limit" type="number" min="1" max="78" value="6" />
-  </div>
-
-  <div class="field">
-    <label for="theme-select">主題</label>
-    <div class="row">
-      <select id="theme-select">
-        <option value="minimal">極簡</option>
-        <option value="classic">經典</option>
-      </select>
-      <button id="btn-theme-apply">刷新並套用</button>
-    </div>
-  </div>
-
-  <hr />
-
-  <div class="field">
-    <label>塔羅解牌</label>
-    <button id="btn-interpret">解讀今日抽牌</button>
-  </div>
-
-  <div id="result" class="result" hidden></div>
-
-  <hr />
-
-  <div class="field">
-    <label>今日抽牌</label>
-    <div id="today-cards" class="result info">尚未抽牌</div>
-  </div>
-
-  <div class="field">
-    <label>今日解讀</label>
-    <div id="today-interpret" class="result info">尚無解讀</div>
-  </div>
-
-  <div class="field">
-    <button id="btn-history">顯示歷史記錄</button>
-  </div>
-
-  <div id="history-list" class="result" hidden></div>
-
-  <div class="field">
-    <button id="btn-log">解牌日誌</button>
-  </div>
-
-  <div id="log-list" class="result" hidden></div>
-
-  <div id="msg"></div>
-
+  <script src="lib/tarot-core.js"></script>
+  <script src="lib/result-view.js"></script>
   <script src="toast.js"></script>
   <script src="settings.js"></script>
 </body>

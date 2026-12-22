@@ -1,0 +1,87 @@
+/* Responsive layout: single calm column when the window is narrow or short */
+
+@media (max-width: 660px) {
+  #command-bar {
+    flex-wrap: wrap;
+    gap: 5px 6px;
+    padding-bottom: 8px;
+  }
+
+  .command-divider {
+    display: none;
+  }
+
+  #toolbar,
+  #toolbar2 {
+    flex: 1 1 100%;
+  }
+
+  .app-main {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  #workspace {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 10px 10px;
+  }
+
+  .module-board {
+    flex: 0 0 auto;
+    height: 250px;
+    min-height: 250px;
+  }
+
+  .reading-dock {
+    flex: 0 0 auto;
+    height: 285px;
+    min-height: 260px;
+  }
+
+  #composer {
+    margin-right: 10px;
+    margin-bottom: 9px;
+    margin-left: 10px;
+  }
+}
+
+@media (max-width: 380px) {
+  .btn-icon {
+    display: none;
+  }
+
+  #toolbar .btn,
+  #toolbar2 .btn {
+    padding-right: 4px;
+    padding-left: 4px;
+    letter-spacing: 0.01em;
+  }
+
+  .composer-field {
+    padding-right: 7px;
+    padding-left: 7px;
+  }
+
+  .reading-tab {
+    gap: 3px;
+    letter-spacing: 0.01em;
+  }
+}
+
+/* Wide but short window (for example a slim floating layout) */
+@media (max-height: 470px) and (min-width: 661px) {
+  .app-main {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  #workspace {
+    flex: 0 0 286px;
+    min-height: 286px;
+  }
+}

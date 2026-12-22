@@ -1,7 +1,34 @@
 'use strict';
 
+/* ==========================================================================
+   TarotPro v2 · Main renderer
+   - keeps the original reading / saving / history contract intact
+   - renders the board with cached DOM + cached SVG paths (no innerHTML rebuilds)
+   - throttles dragging and resizing with requestAnimationFrame
+   ========================================================================== */
+
+const Core = globalThis.TarotCore;
+const View = globalThis.TarotView || null;
+
+const MAJOR_ARCANA = Core.MAJOR_ARCANA;
+const MINOR_RANKS = Core.MINOR_RANKS;
+const MINOR_SUITS = Core.MINOR_SUITS;
+const FULL_DECK = Core.FULL_DECK;
+const cardImage = Core.cardImage;
+const parseToken = Core.parseToken;
+const cardLabel = Core.cardLabel;
+const pickerHeader = Core.pickerHeader;
+const parseInterpretJson = Core.parseInterpretJson;
+const perCardObject = Core.perCardObject;
+const perNodeObject = Core.perNodeObject;
+const normalizeCardName = Core.normalizeCardName;
+const lookupPerCard = Core.lookupPerCard;
+const buildByCardText = Core.buildByCardText;
+
+// ---- DOM references ----
 const statusEl = document.getElementById('status');
 const btnOmen = document.getElementById('btn-omen');
+const btnPick = document.getElementById('btn-pick');
 const btnShuffle = document.getElementById('btn-shuffle');
 const btnQuit = document.getElementById('btn-quit');
 const btnMin = document.getElementById('btn-min');
@@ -21,11 +48,32 @@ const cardExplanationsEl = document.getElementById('card-explanations');
 const canvasEl = document.getElementById('tree-canvas');
 const contentEl = document.getElementById('tree-content');
 const linesSvg = document.getElementById('tree-lines');
+const treeLinksEl = document.getElementById('tree-links');
 const cardTipEl = document.getElementById('card-tip');
 const modalOverlayEl = document.getElementById('modal-overlay');
 const modalTitleEl = document.getElementById('modal-title');
 const modalBodyEl = document.getElementById('modal-body');
+const modalCloseBtn = document.getElementById('modal-close');
+const pickerOverlayEl = document.getElementById('picker-overlay');
+const pickerGridEl = document.getElementById('picker-grid');
+const pickerCloseBtn = document.getElementById('picker-close');
+const boardEmptyEl = document.getElementById('board-empty');
+const emptyDrawBtn = document.getElementById('empty-draw');
+const readingDockEl = document.getElementById('reading-dock');
+const readingTabs = Array.from((document.querySelectorAll && document.querySelectorAll('.reading-tab')) || []);
+const readingModules = new Map();
+if (readingDockEl && typeof readingDockEl.querySelectorAll === 'function') {
+  readingDockEl.querySelectorAll('.module[data-module]').forEach((mod) => {
+    const name = mod.dataset && mod.dataset.module;
+    if (name) readingModules.set(name, mod);
+  });
+}
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const READING_NAMES = ['bycard', 'result', 'deep', 'summary'];
+let activeReading = 'bycard';
+
+// ---- Reading / round state (kept compatible with the original) ----
 let lastByCardText = '';
 let roundId = '';
 let roundCompleted = false;
@@ -38,13 +86,16 @@ let lastDeepAt = null;
 let lastClosing = '';
 let lastSummaryRaw = '';
 let lastCompletedAt = null;
+// 本輪的占卜問題與祈求對象：保存時一併寫入，避免輸入框被清空後就遺失
+let lastQuestionText = '';
+let lastDeityName = '';
 
 function showStatus(msg, isError) {
   statusEl.textContent = msg || '';
   statusEl.classList.toggle('error', !!isError);
-  if (msg && typeof showToast === 'function') {
-    showToast(msg);
-  }
+  statusEl.classList.remove('omen');
+  if (typeof statusEl.setAttribute === 'function') statusEl.setAttribute('title', msg || '');
+  if (msg && typeof showToast === 'function') showToast(msg);
 }
 
 function escapeHtml(str) {
@@ -59,60 +110,31 @@ function fmtTime(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-// ---- 塔羅牌組 ----
-const MAJOR_ARCANA = [
-  '愚者', '魔術師', '女祭司', '皇后', '皇帝', '教皇', '戀人', '戰車',
-  '力量', '隱者', '命運之輪', '正義', '倒吊人', '死神', '節制', '惡魔',
-  '高塔', '星星', '月亮', '太陽', '審判', '世界'
-];
-
-const MINOR_RANKS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '侍者', '騎士', '王后', '國王'];
-const MINOR_SUITS = ['權杖', '聖杯', '寶劍', '錢幣'];
-
-function buildDeck() {
-  const deck = MAJOR_ARCANA.map((card, idx) => ({ idx, card }));
-  let num = MAJOR_ARCANA.length;
-  for (const suit of MINOR_SUITS) {
-    for (const rank of MINOR_RANKS) {
-      deck.push({ idx: num, card: `${suit}${rank}` });
-      num++;
-    }
-  }
-  return deck;
+function clearElement(el) {
+  if (!el) return;
+  if (typeof el.replaceChildren === 'function') el.replaceChildren();
+  else el.textContent = '';
 }
 
-const FULL_DECK = buildDeck();
+const nextFrame = (cb) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(cb) : setTimeout(cb, 16));
+const cancelFrame = (id) => (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(id) : clearTimeout(id));
 
-// ---- 主題 ----
+function prefersReducedMotion() {
+  try {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch (e) {
+    return false;
+  }
+}
+
+// ---- Theme ----
 // 極簡：維持原始佈局與命名；經典：顯示卡面圖、名稱改為懸停顯示、選牌顯示縮圖
 let theme = 'minimal';
 function themeClassic() { return theme === 'classic'; }
 function nodeW() { return themeClassic() ? 72 : 76; }
 function nodeH() { return themeClassic() ? 120 : 104; }
 
-// 英文牌名與卡面檔名（對應 theme/classic/ 下的圖片）
-const MAJOR_NAMES_EN = [
-  'Fool', 'Magician', 'High_Priestess', 'Empress', 'Emperor', 'Hierophant',
-  'Lovers', 'Chariot', 'Strength', 'Hermit', 'Wheel_of_Fortune', 'Justice',
-  'Hanged_Man', 'Death', 'Temperance', 'Devil', 'Tower', 'Star', 'Moon',
-  'Sun', 'Judgement', 'World'
-];
-const MINOR_SUITS_EN = ['Wands', 'Cups', 'Swords', 'Pentacles'];
-const MINOR_RANK_TOKENS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', 'Page', 'Knight', 'Queen', 'King'];
-
-// 依索引回傳對應的卡面圖片相對路徑
-function cardImage(idx) {
-  if (idx < MAJOR_ARCANA.length) {
-    const nm = MAJOR_NAMES_EN[idx] || '';
-    return `theme/classic/${String(idx).padStart(2, '0')}_${nm}.jpg`;
-  }
-  const local = idx - MAJOR_ARCANA.length;
-  const suit = MINOR_SUITS_EN[Math.floor(local / MINOR_RANKS.length)] || 'Wands';
-  const rank = MINOR_RANK_TOKENS[local % MINOR_RANKS.length] || '01';
-  return `theme/classic/${suit}_${rank}.jpg`;
-}
-
-// ---- 樹狀結構 ----
+// ---- Tree model ----
 const H_GAP = 14;
 const V_GAP = 48;
 const ROOT_GAP = 24;
@@ -132,6 +154,12 @@ const nodes = [];
 const nodeById = new Map();
 const drawnIdx = new Set();
 
+// DOM caches — the board only touches nodes whose data actually changed.
+const cardEls = new Map();
+const lineEls = new Map();
+const lineDByNode = new Map();
+let layoutSize = { w: -1, h: -1 };
+
 function childrenOf(id) {
   return nodes.filter((n) => n.parentId === id);
 }
@@ -148,16 +176,6 @@ function depthColor(depth) {
 function rootLimit() {
   const v = parseInt(localStorage.getItem('spread.rootLimit') || '6', 10);
   return Number.isFinite(v) && v >= 1 ? v : 6;
-}
-
-function parseToken(token) {
-  const m = /^(\d+)-(.+)([+-])$/.exec(token);
-  return m ? { idx: Number(m[1]), name: m[2], upright: m[3] === '+' } : null;
-}
-
-function cardLabel(token) {
-  const p = parseToken(token);
-  return p ? `${p.name}${p.upright ? '（正）' : '（逆）'}` : token;
 }
 
 // 是否為逆位牌（卡面圖旋轉 180°）
@@ -177,20 +195,33 @@ function pickCard() {
   return { token, label: cardLabel(token), idx: c.idx };
 }
 
-// 樹狀自動佈局：根節點橫向（廣度），子節點縱向（深度）
+// 樹狀自動佈局：根節點橫向（廣度），子節點縱向（深度）。
+// 以由下往上的快取計算子樹寬度，維持原本的座標結果但避開重複遞迴。
 function layoutTree() {
-  function subtreeWidth(node) {
-    const ch = childrenOf(node.id);
-    if (ch.length === 0) return nodeW();
-    let w = 0;
-    for (const c of ch) w += subtreeWidth(c) + H_GAP;
-    return w - H_GAP;
+  const childMap = new Map();
+  for (const n of nodes) childMap.set(n.id, []);
+  for (const n of nodes) {
+    if (n.parentId && childMap.has(n.parentId)) childMap.get(n.parentId).push(n);
   }
-
+  const widthCache = new Map();
+  function subtreeWidth(node) {
+    if (widthCache.has(node.id)) return widthCache.get(node.id);
+    const ch = childMap.get(node.id) || [];
+    let w;
+    if (ch.length === 0) {
+      w = nodeW();
+    } else {
+      let total = 0;
+      for (const c of ch) total += subtreeWidth(c) + H_GAP;
+      w = total - H_GAP;
+    }
+    widthCache.set(node.id, w);
+    return w;
+  }
   function place(node, cx, depth) {
     node.x = Math.round(cx - nodeW() / 2);
     node.y = MARGIN + depth * (nodeH() + V_GAP);
-    const ch = childrenOf(node.id);
+    const ch = childMap.get(node.id) || [];
     if (ch.length === 0) return;
     const total = subtreeWidth(node);
     let x = cx - total / 2;
@@ -200,7 +231,6 @@ function layoutTree() {
       x += w + H_GAP;
     }
   }
-
   let offset = MARGIN;
   for (const root of roots()) {
     const w = subtreeWidth(root);
@@ -221,134 +251,255 @@ function contentSize() {
   return { w: Math.max(w, cw), h: Math.max(h, ch) };
 }
 
-// 父節點 → 子節點的縱向連線
-function renderLines() {
-  const parts = [];
+// ---- Board DOM & SVG rendering ----
+function resetTreeElements() {
+  for (const el of cardEls.values()) {
+    if (el && typeof el.remove === 'function') el.remove();
+  }
+  cardEls.clear();
+  for (const path of lineEls.values()) {
+    if (path && typeof path.remove === 'function') path.remove();
+  }
+  lineEls.clear();
+  lineDByNode.clear();
+  clearElement(treeLinksEl);
+  layoutSize = { w: -1, h: -1 };
+}
+
+function makeSvgElement(tag) {
+  if (typeof document.createElementNS === 'function') return document.createElementNS(SVG_NS, tag);
+  return document.createElement(tag);
+}
+
+function edgePath(parent, node) {
+  const x1 = parent.x + nodeW() / 2;
+  const y1 = parent.y + nodeH();
+  const x2 = node.x + nodeW() / 2;
+  const y2 = node.y;
+  const midY = (y1 + y2) / 2;
+  return `M${x1},${y1} V${midY} H${x2} V${y2}`;
+}
+
+// 只更新有變動的路徑；卡片拖曳時不再重建整張 SVG。
+function updateLines() {
+  const seen = new Set();
   for (const n of nodes) {
     if (!n.parentId) continue;
     const p = nodeById.get(n.parentId);
     if (!p) continue;
-    const x1 = p.x + nodeW() / 2;
-    const y1 = p.y + nodeH();
-    const x2 = n.x + nodeW() / 2;
-    const y2 = n.y;
-    const midY = (y1 + y2) / 2;
-    parts.push(`M${x1},${y1} V${midY} H${x2} V${y2}`);
+    seen.add(n.id);
+    let path = lineEls.get(n.id);
+    if (!path) {
+      path = makeSvgElement('path');
+      path.setAttribute('class', 'tree-link is-drawing');
+      path.setAttribute('pathLength', '1');
+      path.style.stroke = depthColor(n.depth).border;
+      path.addEventListener('animationend', () => path.classList.remove('is-drawing'), { once: true });
+      if (treeLinksEl) treeLinksEl.appendChild(path);
+      lineEls.set(n.id, path);
+    }
+    const d = edgePath(p, n);
+    if (lineDByNode.get(n.id) !== d) {
+      path.setAttribute('d', d);
+      lineDByNode.set(n.id, d);
+    }
   }
-  linesSvg.innerHTML = parts
-    .map((d) => `<path d="${d}" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1.5"/>`)
-    .join('');
+  for (const [id, path] of lineEls) {
+    if (seen.has(id)) continue;
+    if (path && typeof path.remove === 'function') path.remove();
+    lineEls.delete(id);
+    lineDByNode.delete(id);
+  }
+}
+
+function createCardElement(node) {
+  const el = document.createElement('div');
+  el.className = 'tree-card';
+  el.dataset.id = String(node.id);
+
+  // 經典主題：卡面圖（墊底），名稱懸停才顯示
+  if (themeClassic()) {
+    const face = document.createElement('img');
+    face.className = 'card-face';
+    face.alt = '';
+    face.draggable = false;
+    face.decoding = 'async';
+    face.addEventListener('load', () => el.classList.add('face-ready'));
+    face.addEventListener('error', () => el.classList.remove('face-ready'));
+    face.src = cardImage(node.idx);
+    el.appendChild(face);
+    el.classList.add('with-face');
+  }
+
+  const name = document.createElement('div');
+  name.className = 'card-name';
+  const nameMain = document.createElement('span');
+  nameMain.className = 'card-name-main';
+  const nameOrient = document.createElement('span');
+  nameOrient.className = 'card-orient';
+  name.appendChild(nameMain);
+  name.appendChild(nameOrient);
+  el.appendChild(name);
+
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'card-add';
+  add.title = '增加節點';
+  add.setAttribute('aria-label', '增加節點');
+  add.textContent = '+';
+  add.addEventListener('pointerdown', (e) => e.stopPropagation());
+  add.addEventListener('click', (e) => {
+    e.stopPropagation();
+    addNode(node.id);
+  });
+
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'card-del';
+  del.title = '刪除';
+  del.setAttribute('aria-label', '刪除卡牌');
+  del.textContent = '✕';
+  del.addEventListener('pointerdown', (e) => e.stopPropagation());
+  del.addEventListener('click', (e) => {
+    e.stopPropagation();
+    removeNode(node.id);
+  });
+
+  el.appendChild(add);
+  el.appendChild(del);
+
+  // 子節點：懸停顯示「?」按鈕，可綁定想解析的問題
+  if (node.depth > 0) {
+    const q = document.createElement('button');
+    q.type = 'button';
+    q.className = 'card-q';
+    q.title = '設定想解析的問題';
+    q.setAttribute('aria-label', '設定想解析的問題');
+    q.textContent = '?';
+    q.addEventListener('pointerdown', (e) => e.stopPropagation());
+    q.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openQuestionModal(node);
+    });
+    el.appendChild(q);
+  }
+
+  el.addEventListener('pointerdown', (e) => startDrag(node, e));
+  el.addEventListener('mouseenter', () => showCardTip(node));
+  el.addEventListener('mouseleave', hideCardTip);
+  el.addEventListener('animationend', (e) => {
+    if (e.animationName === 'card-deal-in') el.classList.remove('is-entering');
+  });
+  return el;
+}
+
+function applyCardElement(el, node, isNew, enterOrder) {
+  const transform = `translate3d(${node.x}px, ${node.y}px, 0)`;
+  if (el.style.transform !== transform) el.style.transform = transform;
+  const color = depthColor(node.depth);
+  el.style.setProperty('--dc', color.border);
+  el.style.setProperty('--depth-text', color.text);
+  el.dataset.depth = String(node.depth);
+
+  const nameEl = el.querySelector('.card-name');
+  if (nameEl) {
+    const parsedName = parseToken(node.token);
+    const mainText = parsedName ? parsedName.name : node.label;
+    const orientText = parsedName ? (parsedName.upright ? '（正）' : '（逆）') : '';
+    const mainEl = el.querySelector('.card-name-main');
+    const orientEl = el.querySelector('.card-orient');
+    if (mainEl && mainEl.textContent !== mainText) mainEl.textContent = mainText;
+    if (orientEl && orientEl.textContent !== orientText) orientEl.textContent = orientText;
+  }
+
+  if (themeClassic()) {
+    const face = el.querySelector('.card-face');
+    if (face) {
+      const img = cardImage(node.idx);
+      if (face.getAttribute('src') !== img) {
+        el.classList.remove('face-ready');
+        face.setAttribute('src', img);
+      } else if (face.complete && face.naturalWidth > 0) {
+        el.classList.add('face-ready');
+      }
+    }
+  }
+  // 經典主題：逆位牌旋轉 180°
+  el.classList.toggle('reversed', themeClassic() && cardReversed(node));
+  const qEl = el.querySelector('.card-q');
+  if (qEl) qEl.classList.toggle('active', !!node.question);
+  el.classList.toggle('interpreted', !!(node.interp || node.deepInterp));
+  el.classList.toggle('locked', roundCompleted);
+
+  if (isNew) {
+    el.style.setProperty('--enter-order', String(Math.min(enterOrder, 7)));
+    el.classList.add('is-entering');
+  }
+  if (typeof el.setAttribute === 'function') {
+    el.setAttribute('aria-label', `${node.label}${node.question ? '，問題：' + node.question : ''}`);
+  }
+}
+
+function refreshReadingBadges() {
+  const has = {
+    bycard: nodes.some((n) => !!n.interp),
+    result: !!lastInterpretRaw,
+    deep: !!lastDeepRaw,
+    summary: !!lastSummaryRaw
+  };
+  for (const tab of readingTabs) {
+    const name = tab.dataset && tab.dataset.reading;
+    if (name) tab.classList.toggle('has-content', !!has[name]);
+  }
 }
 
 function renderTree() {
   const { w, h } = contentSize();
-  contentEl.style.width = w + 'px';
-  contentEl.style.height = h + 'px';
-  linesSvg.setAttribute('width', w);
-  linesSvg.setAttribute('height', h);
-  renderLines();
-
-  const existing = new Map();
-  contentEl.querySelectorAll('.tree-card').forEach((el) => existing.set(Number(el.dataset.id), el));
-  const seen = new Set();
-
-  for (const n of nodes) {
-    seen.add(n.id);
-    let el = existing.get(n.id);
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'tree-card';
-      el.dataset.id = String(n.id);
-
-      // 經典主題：卡面圖（墊底），名稱懸停才顯示
-      if (themeClassic()) {
-        const face = document.createElement('img');
-        face.className = 'card-face';
-        face.alt = '';
-        face.draggable = false;
-        face.src = cardImage(n.idx);
-        el.appendChild(face);
-        el.classList.add('with-face');
-      }
-
-      const name = document.createElement('div');
-      name.className = 'card-name';
-
-      const add = document.createElement('button');
-      add.type = 'button';
-      add.className = 'card-add';
-      add.title = '增加節點';
-      add.textContent = '+';
-      add.addEventListener('mousedown', (e) => e.stopPropagation());
-      add.addEventListener('click', (e) => {
-        e.stopPropagation();
-        addNode(n.id);
-      });
-
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'card-del';
-      del.title = '刪除';
-      del.textContent = '✕';
-      del.addEventListener('mousedown', (e) => e.stopPropagation());
-      del.addEventListener('click', (e) => {
-        e.stopPropagation();
-        removeNode(n.id);
-      });
-
-      el.appendChild(name);
-      el.appendChild(add);
-      el.appendChild(del);
-
-      // 子節點：懸停顯示「?」按鈕，可綁定想解析的問題
-      if (n.depth > 0) {
-        const q = document.createElement('button');
-        q.type = 'button';
-        q.className = 'card-q';
-        q.title = '設定想解析的問題';
-        q.textContent = '?';
-        q.addEventListener('mousedown', (e) => e.stopPropagation());
-        q.addEventListener('click', (e) => {
-          e.stopPropagation();
-          openQuestionModal(n);
-        });
-        el.appendChild(q);
-      }
-
-      el.addEventListener('mousedown', (e) => startDrag(n, e));
-      el.addEventListener('mouseenter', () => showCardTip(n));
-      el.addEventListener('mouseleave', hideCardTip);
-      contentEl.appendChild(el);
-    }
-    el.style.left = n.x + 'px';
-    el.style.top = n.y + 'px';
-    const color = depthColor(n.depth);
-    el.style.setProperty('--dc', color.border);
-    el.style.borderColor = color.border;
-    const nameEl = el.querySelector('.card-name');
-    nameEl.textContent = n.label;
-    if (!themeClassic()) nameEl.style.color = color.text;
-    if (themeClassic()) {
-      const face = el.querySelector('.card-face');
-      if (face) {
-        const img = cardImage(n.idx);
-        if (face.getAttribute('src') !== img) face.setAttribute('src', img);
-      }
-    }
-    // 經典主題：逆位牌旋轉 180°
-    el.classList.toggle('reversed', themeClassic() && cardReversed(n));
-    const qEl = el.querySelector('.card-q');
-    if (qEl) qEl.classList.toggle('active', !!n.question);
-    el.classList.toggle('interpreted', !!(n.interp || n.deepInterp));
-    el.classList.toggle('locked', roundCompleted);
+  if (layoutSize.w !== w || layoutSize.h !== h) {
+    contentEl.style.width = w + 'px';
+    contentEl.style.height = h + 'px';
+    linesSvg.setAttribute('width', String(w));
+    linesSvg.setAttribute('height', String(h));
+    layoutSize = { w, h };
   }
 
-  existing.forEach((el, id) => {
-    if (!seen.has(id)) el.remove();
-  });
+  updateLines();
+
+  const seen = new Set();
+  let enterOrder = 0;
+  for (const n of nodes) {
+    seen.add(n.id);
+    let el = cardEls.get(n.id);
+    let isNew = false;
+    if (!el) {
+      el = createCardElement(n);
+      cardEls.set(n.id, el);
+      contentEl.appendChild(el);
+      isNew = true;
+    }
+    applyCardElement(el, n, isNew, enterOrder);
+    if (isNew) enterOrder++;
+  }
+  for (const [id, el] of cardEls) {
+    if (seen.has(id)) continue;
+    if (el && typeof el.remove === 'function') el.remove();
+    cardEls.delete(id);
+  }
+  for (const n of nodes) {
+    // 佈局變動後，連接線可能因父節點移位而需要更新；updateLines 已在上面處理。
+    if (n.parentId && !nodeById.has(n.parentId)) {
+      const path = lineEls.get(n.id);
+      if (path) path.remove();
+      lineEls.delete(n.id);
+      lineDByNode.delete(n.id);
+    }
+  }
+
+  if (boardEmptyEl) boardEmptyEl.hidden = nodes.length > 0;
+  refreshReadingBadges();
 }
 
-// ---- 卡牌解釋提示（懸停已解牌時顯示） ----
+// ---- Card explanation tooltip ----
 function showCardTip(node) {
   const text = node.deepInterp || node.interp;
   if (dragState || !text) {
@@ -358,8 +509,9 @@ function showCardTip(node) {
   const { w } = contentSize();
   cardTipEl.textContent = text;
   const left = node.x + nodeW() + 10;
-  cardTipEl.style.left = (left + 280 > w ? node.x - 10 - 280 : left) + 'px';
-  cardTipEl.style.top = (node.y + nodeH() / 2 - 24) + 'px';
+  const tipLeft = left + 280 > w ? node.x - 10 - 280 : left;
+  cardTipEl.style.left = Math.max(4, tipLeft) + 'px';
+  cardTipEl.style.top = Math.max(0, node.y + nodeH() / 2 - 24) + 'px';
   cardTipEl.hidden = false;
 }
 
@@ -368,8 +520,22 @@ function hideCardTip() {
   cardTipEl.textContent = '';
 }
 
-// ---- 拖拽 ----
+// ---- Dragging (rAF-throttled) ----
 let dragState = null;
+
+function applyDragPosition() {
+  if (!dragState) return;
+  dragState.rafId = 0;
+  const n = dragState.node;
+  const nx = Math.max(0, dragState.origX + (dragState.lastX - dragState.startX));
+  const ny = Math.max(0, dragState.origY + (dragState.lastY - dragState.startY));
+  if (n.x === nx && n.y === ny) return;
+  n.x = nx;
+  n.y = ny;
+  const el = cardEls.get(n.id);
+  if (el) el.style.transform = `translate3d(${nx}px, ${ny}px, 0)`;
+  updateLines();
+}
 
 function startDrag(node, e) {
   if (roundCompleted || e.button !== 0) return;
@@ -377,54 +543,93 @@ function startDrag(node, e) {
   hideCardTip();
   dragState = {
     node,
+    pointerId: e.pointerId,
     startX: e.clientX,
     startY: e.clientY,
     origX: node.x,
-    origY: node.y
+    origY: node.y,
+    lastX: e.clientX,
+    lastY: e.clientY,
+    rafId: 0
   };
   document.body.classList.add('dragging');
+  const el = cardEls.get(node.id);
+  if (el) {
+    el.classList.add('is-dragging');
+    if (typeof el.setPointerCapture === 'function' && e.pointerId !== undefined) {
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* 忽略捕獲失敗 */ }
+    }
+  }
 }
 
-document.addEventListener('mousemove', (e) => {
+function finishDrag() {
   if (!dragState) return;
   const n = dragState.node;
-  n.x = Math.max(0, dragState.origX + (e.clientX - dragState.startX));
-  n.y = Math.max(0, dragState.origY + (e.clientY - dragState.startY));
-  const el = contentEl.querySelector(`.tree-card[data-id="${n.id}"]`);
-  if (el) {
-    el.style.left = n.x + 'px';
-    el.style.top = n.y + 'px';
+  if (dragState.rafId) {
+    cancelFrame(dragState.rafId);
+    dragState.rafId = 0;
   }
-  renderLines();
-});
-
-document.addEventListener('mouseup', () => {
-  if (!dragState) return;
+  applyDragPosition();
+  const el = cardEls.get(n.id);
+  if (el) el.classList.remove('is-dragging');
   dragState = null;
   document.body.classList.remove('dragging');
   renderTree();
+}
+
+document.addEventListener('pointermove', (e) => {
+  if (!dragState) return;
+  if (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+  dragState.lastX = e.clientX;
+  dragState.lastY = e.clientY;
+  if (!dragState.rafId) dragState.rafId = nextFrame(applyDragPosition);
+});
+
+document.addEventListener('pointerup', (e) => {
+  if (!dragState) return;
+  if (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+  finishDrag();
+});
+
+document.addEventListener('pointercancel', (e) => {
+  if (!dragState) return;
+  if (dragState.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+  finishDrag();
 });
 
 function revealNode(node) {
   const cw = canvasEl.clientWidth;
   const ch = canvasEl.clientHeight;
+  if (!cw || !ch) return;
   const nx = node.x + nodeW() / 2;
   const ny = node.y + nodeH() / 2;
   let sx = canvasEl.scrollLeft;
   let sy = canvasEl.scrollTop;
-  if (nx < sx) sx = nx - 40;
-  else if (nx > sx + cw) sx = nx - cw + 40;
-  if (ny < sy) sy = ny - 40;
-  else if (ny > sy + ch) sy = ny - ch + 40;
-  canvasEl.scrollLeft = sx;
-  canvasEl.scrollTop = sy;
+  if (nx < sx + 28) sx = nx - 48;
+  else if (nx > sx + cw - 28) sx = nx - cw + 48;
+  if (ny < sy + 28) sy = ny - 48;
+  else if (ny > sy + ch - 28) sy = ny - ch + 48;
+  sx = Math.max(0, sx);
+  sy = Math.max(0, sy);
+  if (typeof canvasEl.scrollTo === 'function') {
+    try {
+      canvasEl.scrollTo({ left: sx, top: sy, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    } catch (e) {
+      canvasEl.scrollLeft = sx;
+      canvasEl.scrollTop = sy;
+    }
+  } else {
+    canvasEl.scrollLeft = sx;
+    canvasEl.scrollTop = sy;
+  }
 }
 
-// ---- 通用彈窗 ----
+// ---- Generic modal ----
 function showModal(title, bodyHtml, onMount) {
   modalTitleEl.textContent = title;
   modalBodyEl.innerHTML = bodyHtml;
   modalOverlayEl.hidden = false;
+  if (modalBodyEl.scrollTop !== undefined) modalBodyEl.scrollTop = 0;
   if (onMount) onMount(modalBodyEl);
 }
 
@@ -434,7 +639,7 @@ function closeModal() {
   modalTitleEl.textContent = '';
 }
 
-// ---- 保存 ----
+// ---- Save ----
 function spreadSnapshot() {
   return {
     nodes: nodes.map((n) => ({
@@ -454,11 +659,22 @@ function spreadSnapshot() {
 }
 
 // 將目前牌陣與解牌結果（如有）寫入歷史；解牌後自動呼叫
+//
+// 保存規則是「這次占卜的完整快照」：牌陣、初始解牌（逐張＋整體）、深度解牌、
+// 結束總結，以及祈求對象與占卜問題。只要目前這一輪有該項結果，就一定一起送出。
 function buildSavePayload() {
+  // 占卜問題／祈求對象：以本輪輸入為準；輸入被清空時沿用本輪先前已記錄的值
+  const questionNow = questionInput.value.trim();
+  if (questionNow) lastQuestionText = questionNow;
+  const deityNow = deityInput.value.trim();
+  if (deityNow) lastDeityName = deityNow;
+
   const payload = {
     roundId,
     cards: nodes.map((n) => n.token).join(', '),
-    spread: spreadSnapshot()
+    spread: spreadSnapshot(),
+    question: lastQuestionText,
+    deityName: lastDeityName
   };
   if (lastInterpretRaw) {
     payload.interpretation = lastInterpretRaw;
@@ -472,24 +688,212 @@ function buildSavePayload() {
   }
   if (roundCompleted) {
     payload.completed = true;
-    payload.completedAt = lastCompletedAt;
+    payload.completedAt = lastCompletedAt || new Date().toISOString();
     payload.closing = lastClosing || '';
     payload.summary = lastSummaryRaw || '';
   }
   return payload;
 }
 
-function saveSpread() {
-  const payload = buildSavePayload();
-  try {
-    window.api.historySave(payload);
-  } catch (e) {
-    // 保存失敗不影響操作
-  }
-  return payload;
+// ---- 保存佇列 ----
+// 所有保存都排進同一條佇列依序執行：
+//   * 同一時間只有一個保存請求在跑，較早的請求不可能覆蓋後來的完整結果
+//   * 手動保存（force）與自動保存都排隊執行，並在真正寫入的當下重新取快照，
+//     所以最後寫進磁碟的一定是「這一輪目前為止最完整的解牌結果」
+//   * 寫入失敗會自動重試，並把失敗回報給呼叫端（不再默默失敗）
+//   * 前一次失敗時，下一次自動保存會重試，直到內容真的寫入磁碟
+let saveChain = Promise.resolve({ ok: true });
+let lastSaveOk = true;
+let lastSaveError = '';
+let lastSavedSignature = '';
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// ---- 抽牌節點 ----
+// 目前牌桌的內容指紋：用來略過完全沒有變化的重複保存
+function saveSignature(payload) {
+  try {
+    return JSON.stringify(payload || buildSavePayload());
+  } catch (e) {
+    return '';
+  }
+}
+
+async function invokeHistorySave(payload, attempts) {
+  let lastError = null;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await window.api.historySave(payload);
+      // 主行程回報寫入失敗時，同樣進入重試
+      if (res && res.ok === false) throw new Error(res.error || '寫入失敗');
+      return { ok: true, payload, record: res && res.record ? res.record : null };
+    } catch (e) {
+      lastError = e;
+      if (i < attempts - 1) await sleepMs(80 * (i + 1));
+    }
+  }
+  return { ok: false, payload, error: (lastError && lastError.message) || String(lastError) };
+}
+
+async function runOneSave(force) {
+  // 一律在真正寫入的當下重新取快照，確保寫入的是最新最完整的解牌結果
+  const payload = buildSavePayload();
+  const signature = saveSignature(payload);
+  // 手動保存一定寫入；自動保存則在前次失敗或內容有變動時才寫入
+  const shouldWrite = force || !lastSaveOk || signature !== lastSavedSignature;
+  if (!shouldWrite) {
+    return { ok: true, payload, skipped: true };
+  }
+  const result = await invokeHistorySave(payload, force ? 3 : 2);
+  lastSaveOk = !!result.ok;
+  lastSaveError = result.ok ? '' : (result.error || '未知錯誤');
+  if (result.ok) {
+    lastSavedSignature = signature;
+  } else {
+    // 失敗時一定要讓使用者看到；下一次保存會自動帶著完整內容重試
+    showStatus(`${force ? '保存' : '自動保存'}失敗（將自動重試）：${lastSaveError}`, true);
+  }
+  return result;
+}
+
+function requestSave(force) {
+  const run = saveChain.then(() => runOneSave(force));
+  const tracked = run.then(
+    (result) => result,
+    (e) => {
+      lastSaveOk = false;
+      lastSaveError = (e && e.message) || String(e);
+      return { ok: false, error: lastSaveError };
+    }
+  );
+  saveChain = tracked;
+  return tracked;
+}
+
+// 保存目前牌桌；回傳 { ok, payload, error }
+function saveSpread(force) {
+  // 佇列本身不會 reject（錯誤已轉成 { ok:false }），這裡再加一層保險避免未處理的 rejection
+  return requestSave(!!force).catch((e) => ({
+    ok: false,
+    error: (e && e.message) || String(e)
+  }));
+}
+
+// 等待所有排隊中的保存完成（重新載入或關閉前使用）
+async function flushPendingSaves() {
+  await saveChain;
+}
+
+// ---- Reading view helpers ----
+function renderReading(el, raw, parsed, kind) {
+  if (!el) return;
+  if (View && typeof View.render === 'function') {
+    View.render(el, raw, parsed, kind);
+  } else {
+    el.classList.remove('is-loading', 'is-error');
+    el.textContent = raw || '';
+    el.hidden = !raw;
+  }
+}
+
+function setReadingLoading(el, text) {
+  if (!el) return;
+  if (View && typeof View.setLoading === 'function') {
+    View.setLoading(el, text);
+  } else {
+    el.classList.remove('is-error');
+    el.classList.add('is-loading');
+    el.textContent = text;
+    el.hidden = false;
+  }
+}
+
+function setReadingError(el, text) {
+  if (!el) return;
+  if (View && typeof View.setError === 'function') {
+    View.setError(el, text);
+  } else {
+    el.classList.remove('is-loading');
+    el.classList.add('is-error');
+    el.textContent = text;
+    el.hidden = false;
+  }
+}
+
+function clearReadingEl(el) {
+  if (!el) return;
+  if (View && typeof View.clearView === 'function') {
+    View.clearView(el);
+  } else {
+    el.classList.remove('is-loading', 'is-error', 'result-view');
+    el.textContent = '';
+    el.hidden = true;
+  }
+}
+
+function refreshReadingTabs() {
+  for (const tab of readingTabs) {
+    const name = tab.dataset && tab.dataset.reading;
+    const on = name === activeReading;
+    tab.setAttribute('aria-selected', on ? 'true' : 'false');
+    if ('tabIndex' in tab) tab.tabIndex = on ? 0 : -1;
+  }
+}
+
+function setActiveReading(name) {
+  if (!READING_NAMES.includes(name)) name = 'bycard';
+  activeReading = name;
+  refreshReadingTabs();
+  for (const [moduleName, mod] of readingModules) {
+    mod.classList.toggle('is-active', moduleName === name);
+  }
+}
+
+function setModuleCollapsed(mod, collapsed) {
+  if (!mod) return;
+  mod.classList.toggle('collapsed', !!collapsed);
+  const toggle = mod.querySelector ? mod.querySelector('.module-toggle') : null;
+  if (toggle) {
+    toggle.textContent = collapsed ? '▸' : '▾';
+    if (typeof toggle.setAttribute === 'function') toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  }
+}
+
+function revealReading(name) {
+  const mod = readingModules.get(name);
+  if (mod) setModuleCollapsed(mod, false);
+  setActiveReading(name);
+}
+
+function initReadingDock() {
+  for (const tab of readingTabs) {
+    tab.addEventListener('click', () => revealReading(tab.dataset.reading));
+    tab.addEventListener('keydown', (e) => {
+      const idx = READING_NAMES.indexOf(activeReading);
+      let next = -1;
+      if (e.key === 'ArrowRight') next = (idx + 1) % READING_NAMES.length;
+      else if (e.key === 'ArrowLeft') next = (idx - 1 + READING_NAMES.length) % READING_NAMES.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = READING_NAMES.length - 1;
+      else return;
+      e.preventDefault();
+      const name = READING_NAMES[next];
+      revealReading(name);
+      const nextTab = readingTabs.find((t) => t.dataset && t.dataset.reading === name);
+      if (nextTab && typeof nextTab.focus === 'function') nextTab.focus();
+    });
+  }
+  setActiveReading(activeReading);
+}
+
+function setButtonBusy(btn, on) {
+  if (!btn) return;
+  btn.classList.toggle('is-busy', !!on);
+  if (typeof btn.setAttribute === 'function') btn.setAttribute('aria-busy', on ? 'true' : 'false');
+}
+
+// ---- Drawing nodes ----
 function insertNode(card, parentId, verb) {
   const parent = parentId ? nodeById.get(parentId) : null;
   const node = {
@@ -533,26 +937,27 @@ function addNode(parentId) {
   insertNode(card, parentId, '已抽出');
 }
 
-// ---- 手動選牌（第一層） ----
-const pickerOverlayEl = document.getElementById('picker-overlay');
-const pickerGridEl = document.getElementById('picker-grid');
-
-function pickerHeader(idx) {
-  if (idx < MAJOR_ARCANA.length) return '大阿卡那';
-  return MINOR_SUITS[Math.floor((idx - MAJOR_ARCANA.length) / MINOR_RANKS.length)];
-}
-
+// ---- Manual picker (first layer) ----
 function openPicker() {
   const limit = rootLimit();
   const remain = limit - roots().length;
-  pickerGridEl.innerHTML = '';
+  clearElement(pickerGridEl);
   if (remain <= 0) {
-    pickerGridEl.innerHTML = `<div class="picker-empty">第一層已達上限（${limit} 張），可在設置中調整</div>`;
+    const empty = document.createElement('div');
+    empty.className = 'picker-empty';
+    empty.textContent = `第一層已達上限（${limit} 張），可在設置中調整`;
+    pickerGridEl.appendChild(empty);
   } else {
     const available = FULL_DECK.filter((c) => !drawnIdx.has(c.idx));
     if (available.length === 0) {
-      pickerGridEl.innerHTML = '<div class="picker-empty">整副牌已抽完，請重新洗牌</div>';
+      const empty = document.createElement('div');
+      empty.className = 'picker-empty';
+      empty.textContent = '整副牌已抽完，請重新洗牌';
+      pickerGridEl.appendChild(empty);
     } else {
+      const frag = typeof document.createDocumentFragment === 'function'
+        ? document.createDocumentFragment()
+        : pickerGridEl;
       let lastHeader = null;
       for (const c of available) {
         const h = pickerHeader(c.idx);
@@ -561,14 +966,15 @@ function openPicker() {
           const hd = document.createElement('div');
           hd.className = 'picker-header';
           hd.textContent = h;
-          pickerGridEl.appendChild(hd);
+          frag.appendChild(hd);
         }
         const cell = document.createElement('button');
         cell.type = 'button';
         cell.className = 'picker-card' + (themeClassic() ? ' with-thumb' : '');
+        cell.title = '左鍵：正位 · 右鍵：逆位';
         // 經典主題：同時顯示名稱與卡面縮圖
         if (themeClassic()) {
-          cell.innerHTML = `<span class="picker-thumb"><img src="${cardImage(c.idx)}" alt=""/></span><span class="picker-name">${escapeHtml(c.card)}</span>`;
+          cell.innerHTML = `<span class="picker-thumb"><img src="${cardImage(c.idx)}" alt="" loading="lazy" draggable="false"/></span><span class="picker-name">${escapeHtml(c.card)}</span>`;
         } else {
           cell.textContent = c.card;
         }
@@ -582,11 +988,16 @@ function openPicker() {
           addManualCard(c, false);
           closePicker();
         });
-        pickerGridEl.appendChild(cell);
+        frag.appendChild(cell);
       }
+      if (frag !== pickerGridEl) pickerGridEl.appendChild(frag);
     }
   }
   pickerOverlayEl.hidden = false;
+  if (pickerGridEl.scrollTop !== undefined) pickerGridEl.scrollTop = 0;
+  const firstCell = pickerGridEl.querySelector ? pickerGridEl.querySelector('.picker-card') : null;
+  if (firstCell && typeof firstCell.focus === 'function') firstCell.focus();
+  else if (pickerCloseBtn && typeof pickerCloseBtn.focus === 'function') pickerCloseBtn.focus();
 }
 
 function closePicker() {
@@ -638,39 +1049,10 @@ function removeNode(id) {
   showStatus(toRemove.length > 1 ? `已刪除 ${toRemove.length} 張牌` : '已刪除該牌');
 }
 
-function startNewRound(notify) {
-  roundId = String(Date.now());
-  nextNodeId = 1;
-  nodes.length = 0;
-  nodeById.clear();
-  drawnIdx.clear();
-  dragState = null;
-  roundCompleted = false;
-  lastInterpretRaw = '';
-  lastInterpretJson = null;
-  lastInterpretedAt = null;
-  lastDeepRaw = '';
-  lastDeepJson = null;
-  lastDeepAt = null;
-  lastClosing = '';
-  lastSummaryRaw = '';
-  lastCompletedAt = null;
-  lastByCardText = '';
-  summaryResultEl.hidden = true;
-  summaryResultEl.textContent = '';
-  contentEl.querySelectorAll('.tree-card').forEach((el) => el.remove());
-  renderTree();
-  clearInterpretState();
-  applyCompletedState();
-  showStatus(notify ? '已開始新輪次，請抽牌' : '');
-  questionInput.focus();
-}
-
-// 完成後鎖定：不可再抽牌、選牌、解牌、深度解牌；洗牌可開啟新輪次
 function applyCompletedState() {
   const done = roundCompleted;
   btnOmen.disabled = done;
-  document.getElementById('btn-pick').disabled = done;
+  if (btnPick) btnPick.disabled = done;
   btnInterpret.disabled = done;
   btnDeep.disabled = done;
   if (done) {
@@ -691,31 +1073,51 @@ function clearInterpretState() {
   lastDeepRaw = '';
   lastDeepJson = null;
   lastDeepAt = null;
-  cardExplanationsEl.hidden = true;
-  cardExplanationsEl.textContent = '';
-  resultEl.hidden = true;
-  resultEl.textContent = '';
-  deepResultEl.hidden = true;
-  deepResultEl.textContent = '';
+  clearReadingEl(cardExplanationsEl);
+  clearReadingEl(resultEl);
+  clearReadingEl(deepResultEl);
   hideCardTip();
+  refreshReadingBadges();
 }
 
-btnOmen.addEventListener('click', () => addNode(null));
-btnShuffle.addEventListener('click', () => startNewRound(true));
-document.getElementById('btn-pick').addEventListener('click', openPicker);
-document.getElementById('picker-close').addEventListener('click', closePicker);
-pickerOverlayEl.addEventListener('click', (e) => {
-  if (e.target === pickerOverlayEl) closePicker();
-});
+function startNewRound(notify) {
+  roundId = String(Date.now());
+  nextNodeId = 1;
+  nodes.length = 0;
+  nodeById.clear();
+  drawnIdx.clear();
+  dragState = null;
+  roundCompleted = false;
+  lastInterpretRaw = '';
+  lastInterpretJson = null;
+  lastInterpretedAt = null;
+  lastDeepRaw = '';
+  lastDeepJson = null;
+  lastDeepAt = null;
+  lastClosing = '';
+  lastSummaryRaw = '';
+  lastCompletedAt = null;
+  lastQuestionText = '';
+  lastDeityName = '';
+  lastByCardText = '';
+  resetTreeElements();
+  clearInterpretState();
+  clearReadingEl(summaryResultEl);
+  applyCompletedState();
+  setActiveReading('bycard');
+  renderTree();
+  showStatus(notify ? '已開始新輪次，請抽牌' : '');
+  questionInput.focus();
+}
 
-// ---- 節點問題（子節點懸停 ? 按鈕） ----
+// ---- Node question ----
 function openQuestionModal(node) {
   showModal(
     '設定節點想解析的問題',
-    `<input id="modal-question-input" type="text" placeholder="輸入想解析的問題（可留空）" />
+    `<input id="modal-question-input" type="text" placeholder="輸入想解析的問題（可留空）" aria-label="節點想解析的問題" />
      <div class="modal-actions">
-       <button id="modal-question-ok">確定</button>
-       <button id="modal-question-clear">清除</button>
+       <button id="modal-question-ok" type="button">確定</button>
+       <button id="modal-question-clear" type="button">清除</button>
      </div>`,
     (box) => {
       const input = box.querySelector('#modal-question-input');
@@ -739,7 +1141,7 @@ function openQuestionModal(node) {
   );
 }
 
-// ---- 解牌 ----
+// ---- AI interpretation ----
 const TOKEN_KEY = 'api.token';
 const BASE_URL_KEY = 'api.baseUrl';
 const MODEL_KEY = 'api.model';
@@ -754,18 +1156,8 @@ function applyDeityLock() {
   deityInput.classList.toggle('locked', locked);
   btnDeityLock.textContent = locked ? '解鎖' : '鎖定';
   btnDeityLock.classList.toggle('active', locked);
+  if (typeof btnDeityLock.setAttribute === 'function') btnDeityLock.setAttribute('aria-pressed', locked ? 'true' : 'false');
 }
-
-deityInput.value = localStorage.getItem(DEITY_KEY) || '';
-deityInput.addEventListener('input', () => {
-  localStorage.setItem(DEITY_KEY, deityInput.value);
-});
-btnDeityLock.addEventListener('click', () => {
-  localStorage.setItem(DEITY_LOCK_KEY, deityInput.readOnly ? '0' : '1');
-  applyDeityLock();
-  showStatus(deityInput.readOnly ? '已鎖定祈求對象尊名以及語句' : '已解鎖祈求對象尊名以及語句');
-});
-applyDeityLock();
 
 const TAROT_SYSTEM_PROMPT =
   '你是一位專業的塔羅牌解讀師。你熟悉大阿卡那與小阿卡那的象徵意義、' +
@@ -819,43 +1211,6 @@ function buildDeepPrompt(tree, initialResult, deepResult, deityName, question) {
   );
 }
 
-// 解析 AI 回傳的 JSON（容忍 Markdown 區塊或前後雜訊）
-function parseInterpretJson(raw) {
-  if (!raw) return null;
-  const text = raw.trim();
-  let json = text;
-  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fence) json = fence[1].trim();
-  const tryParse = (s) => {
-    try { return JSON.parse(s); } catch (e) { return null; }
-  };
-  const obj = tryParse(json);
-  if (obj) return obj;
-  const start = json.indexOf('{');
-  const end = json.lastIndexOf('}');
-  if (start !== -1 && end > start) {
-    const sliced = tryParse(json.slice(start, end + 1));
-    if (sliced) return sliced;
-  }
-  return null;
-}
-
-function lookupPerCard(map, node) {
-  if (!map) return '';
-  if (typeof map[node.label] === 'string') return map[node.label];
-  const clean = node.name;
-  const key = Object.keys(map).find((k) => {
-    const k2 = k.replace(/[（(].*?[）)]/g, '').trim();
-    return k2 === clean || k.includes(clean);
-  });
-  return key ? map[key] : '';
-}
-
-function buildByCardText(firstLayer) {
-  const parts = firstLayer.map((n) => `${n.label}：${n.interp || '（尚未解牌）'}`);
-  return parts.join('\n\n');
-}
-
 async function interpret() {
   const firstLayer = roots();
   if (firstLayer.length === 0) {
@@ -877,8 +1232,9 @@ async function interpret() {
     { role: 'user', content: buildInterpretPrompt(firstLayer, question, deityName) }
   ];
   btnInterpret.disabled = true;
-  resultEl.hidden = false;
-  resultEl.textContent = '解牌中，請稍候...';
+  setButtonBusy(btnInterpret, true);
+  setReadingLoading(resultEl, '正在聆聽牌意，請稍候…');
+  revealReading('result');
   try {
     const res = await fetch(`${url}/chat/completions`, {
       method: 'POST',
@@ -899,17 +1255,21 @@ async function interpret() {
       throw new Error('回應中沒有解牌內容');
     }
     const parsed = parseInterpretJson(content);
-    const perCardMap = parsed && parsed['逐張解釋'] ? parsed['逐張解釋'] : null;
+    const perCardMap = perCardObject(parsed);
 
     lastInterpretRaw = content;
     lastInterpretJson = parsed;
     lastInterpretedAt = new Date().toISOString();
+    // 記錄本輪的占卜問題與祈求對象，保存時一併寫入
+    lastQuestionText = question;
+    lastDeityName = deityName;
 
     // 初始解牌後清空先前的深度解牌
     lastDeepRaw = '';
     lastDeepJson = null;
     lastDeepAt = null;
     for (const n of nodes) n.deepInterp = '';
+    clearReadingEl(deepResultEl);
 
     for (const n of firstLayer) {
       n.interp = perCardMap ? lookupPerCard(perCardMap, n) : '';
@@ -917,11 +1277,17 @@ async function interpret() {
     renderTree();
 
     lastByCardText = buildByCardText(firstLayer);
-    cardExplanationsEl.textContent = lastByCardText;
-    cardExplanationsEl.hidden = !lastByCardText;
-    resultEl.textContent = content;
-    showStatus(perCardMap ? '解牌完成' : '解牌完成（未依 JSON 格式回覆，無法拆分）');
-    saveSpread();
+    renderReading(cardExplanationsEl, lastByCardText, null, 'bycard');
+    renderReading(resultEl, content, parsed, 'interpret');
+    revealReading('result');
+    refreshReadingBadges();
+
+    const saved = await saveSpread();
+    if (!saved.ok) {
+      showStatus(`解牌完成，但保存失敗：${saved.error || '未知錯誤'}（請再按一次保存）`, true);
+    } else {
+      showStatus(perCardMap ? '解牌完成（已保存）' : '解牌完成（未依 JSON 格式回覆，無法拆分；已保存完整解牌內容）');
+    }
 
     try {
       await window.api.interpretLogAdd({ roundId, cards, input: messages, output: content });
@@ -929,20 +1295,32 @@ async function interpret() {
       // 忽略日誌寫入失敗
     }
   } catch (e) {
-    resultEl.textContent = `解牌失敗：${e.message}`;
+    setReadingError(resultEl, `解牌失敗：${e.message}`);
     showStatus('解牌失敗', true);
   } finally {
-    btnInterpret.disabled = false;
+    setButtonBusy(btnInterpret, false);
+    btnInterpret.disabled = roundCompleted;
   }
 }
 
 function onSave() {
-  const payload = saveSpread();
-  const n = nodes.length;
-  showStatus(`已保存（${n} 張牌${payload.interpretation ? '，含解牌結果' : ''}${payload.deepInterpretationRaw ? '，含深度解牌' : ''}${payload.summary ? '，含總結' : ''}）`);
+  setButtonBusy(btnSave, true);
+  return saveSpread(true).then((result) => {
+    const payload = result.payload || {};
+    const n = nodes.length;
+    if (!result.ok) {
+      showStatus(`保存失敗：${result.error || '未知錯誤'}`, true);
+      return result;
+    }
+    showStatus(`已保存（${n} 張牌${payload.interpretation ? '，含解牌結果' : ''}${payload.deepInterpretationRaw ? '，含深度解牌' : ''}${payload.summary ? '，含總結' : ''}）`);
+    return result;
+  }).then(
+    (result) => { setButtonBusy(btnSave, false); return result; },
+    (error) => { setButtonBusy(btnSave, false); throw error; }
+  );
 }
 
-// ---- 模塊摺叠/展開 + 獨立小窗 ----
+// ---- Modules: collapse / expand + independent pop-up ----
 const MODULE_TITLES = {
   result: '解讀結果',
   deep: '深度解牌',
@@ -966,7 +1344,7 @@ function openIndependentModule(name) {
     return;
   }
   try {
-    window.api.openPopup({ title, text });
+    window.api.openPopup({ title, text, kind: name });
   } catch (e) {
     showStatus('開啟獨立小窗失敗', true);
   }
@@ -974,23 +1352,20 @@ function openIndependentModule(name) {
 
 // 事件委派：模塊標頭的「摺叠/展開」與「獨立小窗」按鈕
 document.addEventListener('click', (e) => {
-  const popBtn = e.target.closest('.module-pop');
+  const popBtn = e.target.closest ? e.target.closest('.module-pop') : null;
   if (popBtn) {
     const mod = popBtn.closest('.module');
     if (mod) openIndependentModule(mod.dataset.module);
     return;
   }
-  const toggleBtn = e.target.closest('.module-toggle');
+  const toggleBtn = e.target.closest ? e.target.closest('.module-toggle') : null;
   if (toggleBtn) {
     const mod = toggleBtn.closest('.module');
-    if (mod) {
-      const collapsed = mod.classList.toggle('collapsed');
-      toggleBtn.textContent = collapsed ? '▸' : '▾';
-    }
+    if (mod) setModuleCollapsed(mod, !mod.classList.contains('collapsed'));
   }
 });
 
-// ---- 結束占卜 ----
+// ---- Ending the reading ----
 function buildSummaryPrompt(treeText, deityName, question, closing, initialResult, deepResult) {
   return (
     `請為本次塔羅占卜做最終總結。\n\n` +
@@ -1060,19 +1435,25 @@ async function generateSummary(closing) {
   return content;
 }
 
-function completeRound(closing, summary) {
+async function completeRound(closing, summary) {
   roundCompleted = true;
   lastCompletedAt = new Date().toISOString();
   lastClosing = closing || '';
   lastSummaryRaw = summary || '';
-  summaryResultEl.textContent = summary;
-  summaryResultEl.hidden = !summary;
+  renderReading(summaryResultEl, summary || '', null, 'summary');
   applyCompletedState();
   renderTree();
   hideCardTip();
-  const payload = saveSpread();
   closeModal();
-  showStatus(`占卜已結束${payload.summary ? '（含總結）' : ''}`);
+  if (summary) revealReading('summary');
+  refreshReadingBadges();
+  const result = await saveSpread(true);
+  const payload = result.payload || {};
+  if (!result.ok) {
+    showStatus(`占卜已結束，但保存失敗：${result.error || '未知錯誤'}（請再按一次保存）`, true);
+    return;
+  }
+  showStatus(`占卜已結束並已保存${payload.summary ? '（含總結）' : ''}`);
 }
 
 function openEndModal() {
@@ -1091,10 +1472,10 @@ function openEndModal() {
        <input type="checkbox" id="end-summary" />
        <span>生成總結</span>
      </label>
-     <input id="end-closing" type="text" placeholder="結束語句（可選）" />
+     <input id="end-closing" type="text" placeholder="結束語句（可選）" aria-label="結束語句（可選）" />
      <div class="modal-actions">
-       <button id="end-confirm">結束</button>
-       <button id="end-back">返回</button>
+       <button id="end-confirm" type="button">結束</button>
+       <button id="end-back" type="button">返回</button>
      </div>`,
     (box) => {
       const confirmBtn = box.querySelector('#end-confirm');
@@ -1110,7 +1491,7 @@ function openEndModal() {
         confirmBtn.textContent = '總結生成中...';
         try {
           const summary = await generateSummary(closing);
-          completeRound(closing, summary);
+          await completeRound(closing, summary);
         } catch (e) {
           confirmBtn.textContent = '結束';
           confirmBtn.disabled = false;
@@ -1121,7 +1502,7 @@ function openEndModal() {
   );
 }
 
-// ---- 深度解牌 ----
+// ---- Deep interpretation ----
 function gatherTree(rootId) {
   const result = [];
   const stack = [rootId];
@@ -1155,8 +1536,8 @@ function startDeepInterpret() {
   }).join('');
   showModal(
     '選擇深度解牌的牌樹',
-    `<select id="modal-deep-select">${opts}</select>
-     <div class="modal-actions"><button id="modal-deep-ok">開始深度解牌</button></div>`,
+    `<select id="modal-deep-select" aria-label="選擇深度解牌的牌樹">${opts}</select>
+     <div class="modal-actions"><button id="modal-deep-ok" type="button">開始深度解牌</button></div>`,
     (box) => {
       box.querySelector('#modal-deep-ok').addEventListener('click', () => {
         const id = Number(box.querySelector('#modal-deep-select').value);
@@ -1184,8 +1565,9 @@ async function deepInterpret(rootId) {
     { role: 'user', content: buildDeepPrompt(tree, lastInterpretRaw, lastDeepRaw, deityName, question) }
   ];
   btnDeep.disabled = true;
-  deepResultEl.hidden = false;
-  deepResultEl.textContent = '深度解牌中，請稍候...';
+  setButtonBusy(btnDeep, true);
+  setReadingLoading(deepResultEl, '正在深入牌樹，請稍候…');
+  revealReading('deep');
   try {
     const res = await fetch(`${url}/chat/completions`, {
       method: 'POST',
@@ -1206,15 +1588,23 @@ async function deepInterpret(rootId) {
       throw new Error('回應中沒有解牌內容');
     }
     const parsed = parseInterpretJson(content);
-    const deepMap = parsed && parsed['逐點解牌'] ? parsed['逐點解牌'] : null;
+    const deepMap = perNodeObject(parsed);
     lastDeepRaw = content;
     lastDeepJson = parsed;
     lastDeepAt = new Date().toISOString();
+    lastQuestionText = question || lastQuestionText;
+    lastDeityName = deityName || lastDeityName;
     for (const n of tree) n.deepInterp = deepMap ? lookupPerCard(deepMap, n) : '';
     renderTree();
-    deepResultEl.textContent = content;
-    showStatus(deepMap ? '深度解牌完成' : '深度解牌完成（未依 JSON 格式回覆）');
-    saveSpread();
+    renderReading(deepResultEl, content, parsed, 'deep');
+    revealReading('deep');
+    refreshReadingBadges();
+    const saved = await saveSpread();
+    if (!saved.ok) {
+      showStatus(`深度解牌完成，但保存失敗：${saved.error || '未知錯誤'}（請再按一次保存）`, true);
+    } else {
+      showStatus(deepMap ? '深度解牌完成（已保存）' : '深度解牌完成（未依 JSON 格式回覆；已保存完整深度解牌內容）');
+    }
     try {
       await window.api.interpretLogAdd({
         roundId,
@@ -1226,14 +1616,15 @@ async function deepInterpret(rootId) {
       // 忽略日誌寫入失敗
     }
   } catch (e) {
-    deepResultEl.textContent = `深度解牌失敗：${e.message}`;
+    setReadingError(deepResultEl, `深度解牌失敗：${e.message}`);
     showStatus('深度解牌失敗', true);
   } finally {
-    btnDeep.disabled = false;
+    setButtonBusy(btnDeep, false);
+    btnDeep.disabled = roundCompleted;
   }
 }
 
-// ---- 載入歷史 ----
+// ---- Load history ----
 async function openLoadModal() {
   let history = [];
   try {
@@ -1248,11 +1639,12 @@ async function openLoadModal() {
   }
   const reversed = [...history].reverse();
   const rows = reversed.map((r) =>
-    `<button class="load-item">` +
+    `<button class="load-item" type="button">` +
     `<span class="load-time">${fmtTime(r.timestamp)}</span>` +
     `<span class="load-cards">${escapeHtml(r.cards || '（無牌面）')}</span>` +
     (r.interpretation ? '<span class="load-badge">已解</span>' : '') +
     (r.deepInterpretationRaw ? '<span class="load-badge">深解</span>' : '') +
+    (r.summary ? '<span class="load-badge">總結</span>' : '') +
     `</button>`
   ).join('');
   showModal('載入歷史記錄', `<div class="load-list">${rows}</div>`, (box) => {
@@ -1266,7 +1658,38 @@ async function openLoadModal() {
   });
 }
 
+// 載入歷史時補回單張牌的解析：
+// 記錄上一定有完整解牌原文與 JSON，即使某張牌的逐張欄位是空的（例如 AI 用簡體
+// 欄位名稱、或該次保存發生在對應成功之前），也能在這裡重新對應回來並補存。
+function applyStoredInterpretations() {
+  const cardMap = perCardObject(lastInterpretJson);
+  const nodeMap = perNodeObject(lastDeepJson);
+  let recovered = 0;
+  if (cardMap) {
+    for (const n of roots()) {
+      if (n.interp) continue;
+      const text = lookupPerCard(cardMap, n);
+      if (text) {
+        n.interp = text;
+        recovered++;
+      }
+    }
+  }
+  if (nodeMap) {
+    for (const n of nodes) {
+      if (n.deepInterp) continue;
+      const text = lookupPerCard(nodeMap, n);
+      if (text) {
+        n.deepInterp = text;
+        recovered++;
+      }
+    }
+  }
+  return recovered;
+}
+
 function loadRecord(record) {
+  let recovered = 0;
   roundId = record.roundId || String(Date.now());
   nextNodeId = 1;
   nodes.length = 0;
@@ -1328,46 +1751,41 @@ function loadRecord(record) {
   lastCompletedAt = record.completedAt || null;
   lastClosing = record.closing || '';
   lastSummaryRaw = record.summary || '';
+  lastQuestionText = record.question || '';
+  lastDeityName = record.deityName || '';
+  // 載入歷史時把當時的提問與祈求語句帶回輸入框，讓牌桌脈絡一眼可讀。
+  if (questionInput && 'value' in questionInput) questionInput.value = lastQuestionText;
+  if (deityInput && 'value' in deityInput) deityInput.value = lastDeityName;
+  recovered = applyStoredInterpretations();
   lastByCardText = buildByCardText(roots());
-  cardExplanationsEl.textContent = lastByCardText;
-  cardExplanationsEl.hidden = !lastByCardText;
-  resultEl.textContent = lastInterpretRaw;
-  resultEl.hidden = !lastInterpretRaw;
-  deepResultEl.textContent = lastDeepRaw;
-  deepResultEl.hidden = !lastDeepRaw;
-  summaryResultEl.textContent = lastSummaryRaw;
-  summaryResultEl.hidden = !lastSummaryRaw;
+
+  resetTreeElements();
+  renderReading(cardExplanationsEl, lastByCardText, null, 'bycard');
+  renderReading(resultEl, lastInterpretRaw, lastInterpretJson, 'interpret');
+  renderReading(deepResultEl, lastDeepRaw, lastDeepJson, 'deep');
+  renderReading(summaryResultEl, lastSummaryRaw, null, 'summary');
 
   layoutTree();
   renderTree();
   canvasEl.scrollLeft = 0;
   canvasEl.scrollTop = 0;
-  showStatus(`已載入歷史記錄（${nodes.length} 張牌）`);
   applyCompletedState();
+
+  const preferred = lastSummaryRaw ? 'summary' : (lastDeepRaw ? 'deep' : (lastInterpretRaw ? 'result' : 'bycard'));
+  revealReading(preferred);
+
+  // 補回的逐張解析立刻寫回存檔；下一次「保存」也會帶上完整內容
+  if (recovered > 0) {
+    saveSpread();
+  }
+  showStatus(
+    recovered > 0
+      ? `已載入歷史記錄（${nodes.length} 張牌，補回 ${recovered} 項逐張解析）`
+      : `已載入歷史記錄（${nodes.length} 張牌）`
+  );
 }
 
-// ---- 事件綁定 ----
-btnInterpret.addEventListener('click', interpret);
-btnSave.addEventListener('click', onSave);
-btnDeep.addEventListener('click', startDeepInterpret);
-btnLoad.addEventListener('click', openLoadModal);
-btnEnd.addEventListener('click', openEndModal);
-questionInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') interpret();
-});
-
-document.getElementById('modal-close').addEventListener('click', closeModal);
-modalOverlayEl.addEventListener('click', (e) => {
-  if (e.target === modalOverlayEl) closeModal();
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if (!pickerOverlayEl.hidden) closePicker();
-  if (!modalOverlayEl.hidden) closeModal();
-});
-
-// ---- 佈局 ----
-// 窗口可調整大小；較窄時套用緊湊佈局
+// ---- Layout / zoom / theme ----
 function updateCompact() {
   document.body.classList.toggle('compact', window.innerWidth < 440);
 }
@@ -1377,7 +1795,6 @@ function applyTheme() {
   document.body.classList.toggle('theme-classic', themeClassic());
 }
 
-// ---- 桌檯縮放（Ctrl + 滾輪） ----
 let zoom = 1;
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2.5;
@@ -1398,13 +1815,68 @@ canvasEl.addEventListener('wheel', (e) => {
   }
 }, { passive: false });
 
+let resizeFrame = 0;
+function onWindowResize() {
+  updateCompact();
+  if (resizeFrame) cancelFrame(resizeFrame);
+  resizeFrame = nextFrame(() => {
+    resizeFrame = 0;
+    renderTree();
+  });
+}
+
+// ---- Events & boot ----
+function bindEvents() {
+  btnOmen.addEventListener('click', () => addNode(null));
+  if (btnPick) btnPick.addEventListener('click', openPicker);
+  btnShuffle.addEventListener('click', () => startNewRound(true));
+  if (emptyDrawBtn) emptyDrawBtn.addEventListener('click', () => addNode(null));
+  if (pickerCloseBtn) pickerCloseBtn.addEventListener('click', closePicker);
+  pickerOverlayEl.addEventListener('click', (e) => {
+    if (e.target === pickerOverlayEl) closePicker();
+  });
+  questionInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) interpret();
+  });
+  btnInterpret.addEventListener('click', interpret);
+  btnSave.addEventListener('click', onSave);
+  btnDeep.addEventListener('click', startDeepInterpret);
+  btnLoad.addEventListener('click', openLoadModal);
+  btnEnd.addEventListener('click', openEndModal);
+  if (modalCloseBtn) modalCloseBtn.addEventListener('click', closeModal);
+  modalOverlayEl.addEventListener('click', (e) => {
+    if (e.target === modalOverlayEl) closeModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (pickerOverlayEl && !pickerOverlayEl.hidden) closePicker();
+    if (modalOverlayEl && !modalOverlayEl.hidden) closeModal();
+  });
+}
+
+function bindSettingsPersistence() {
+  deityInput.value = localStorage.getItem(DEITY_KEY) || '';
+  deityInput.addEventListener('input', () => {
+    localStorage.setItem(DEITY_KEY, deityInput.value);
+  });
+  btnDeityLock.addEventListener('click', () => {
+    localStorage.setItem(DEITY_LOCK_KEY, deityInput.readOnly ? '0' : '1');
+    applyDeityLock();
+    showStatus(deityInput.readOnly ? '已鎖定祈求對象尊名以及語句' : '已解鎖祈求對象尊名以及語句');
+  });
+  applyDeityLock();
+}
+
 function init() {
   applyTheme();
   updateCompact();
-  window.addEventListener('resize', () => {
-    updateCompact();
-    renderTree();
-  });
+  applyZoom();
+  bindSettingsPersistence();
+  bindEvents();
+  initReadingDock();
+
+  window.addEventListener('resize', onWindowResize);
+
   btnQuit.addEventListener('click', () => {
     window.close();
   });
@@ -1420,14 +1892,12 @@ function init() {
   });
   // 主題刷新：強制保存目前牌桌後重載主視窗以套用新主題
   window.api.onThemeRefresh(async () => {
-    try {
-      await window.api.historySave(buildSavePayload());
-    } catch (e) {
-      // 忽略保存失敗
-    }
+    // 先確定先前排隊的保存都完成，再強制保存一次，之後才重新載入
+    await flushPendingSaves();
+    await saveSpread(true);
     window.location.reload();
   });
-  applyZoom();
+
   startNewRound(false);
 }
 

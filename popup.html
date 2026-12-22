@@ -2,20 +2,26 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self';" />
+  <meta name="color-scheme" content="dark" />
   <title>結果</title>
-  <style>
-    * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; }
-    body { padding: 14px; background: #1c1e26; color: #e8eaf0; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; }
-    #title { font-size: 15px; font-weight: 600; margin-bottom: 10px; color: #c9b7f0; }
-    #text { white-space: pre-wrap; font-size: 13px; line-height: 1.6; user-select: text; word-break: break-word; }
-  </style>
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/result-content.css" />
+  <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <div id="title"></div>
-  <div id="text"></div>
-  <script src="popup-preload.js"></script>
+  <div class="popup-shell">
+    <header class="popup-header">
+      <span class="popup-star" aria-hidden="true">✦</span>
+      <div class="popup-heading">
+        <p class="popup-kicker">TAROTPRO · READING</p>
+        <h1 id="title"></h1>
+      </div>
+    </header>
+    <main id="text" class="popup-body reading-body"></main>
+  </div>
+  <script src="lib/tarot-core.js"></script>
+  <script src="lib/result-view.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -2,127 +2,267 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src *;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src *; img-src 'self' data:;" />
+  <meta name="color-scheme" content="dark" />
   <title>TarotPro</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/base.css" />
+  <link rel="stylesheet" href="styles/shell.css" />
+  <link rel="stylesheet" href="styles/board.css" />
+  <link rel="stylesheet" href="styles/result-content.css" />
+  <link rel="stylesheet" href="styles/reading.css" />
+  <link rel="stylesheet" href="styles/overlays.css" />
+  <link rel="stylesheet" href="styles/animations.css" />
   <link rel="stylesheet" href="compact.css" />
-  <link rel="stylesheet" href="toast.css" />
+  <link rel="stylesheet" href="styles/responsive.css" />
 </head>
 <body>
-  <div id="titlebar">
-    <span id="app-title">TarotPro</span>
-    <div id="titlebar-actions">
-      <button id="btn-move" title="移動視窗">✥</button>
-      <button id="btn-min" title="最小化">—</button>
-      <button id="btn-quit" title="關閉">✕</button>
-    </div>
-  </div>
+  <div id="app" class="app">
+    <header id="titlebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" role="presentation" focusable="false">
+            <defs>
+              <linearGradient id="brand-gradient" x1="4" y1="3" x2="24" y2="25" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#f9e8c7" />
+                <stop offset="0.55" stop-color="#ddb77e" />
+                <stop offset="1" stop-color="#a17b5f" />
+              </linearGradient>
+            </defs>
+            <circle cx="14" cy="14" r="12.25" fill="none" stroke="url(#brand-gradient)" stroke-width="1" opacity="0.55" />
+            <path d="M16.8 5.9a8.7 8.7 0 1 0 5.2 12.9A9.5 9.5 0 0 1 16.8 5.9Z" fill="url(#brand-gradient)" />
+            <path d="m20.2 7.4.85 2.3 2.3.85-2.3.85-.85 2.3-.85-2.3-2.3-.85 2.3-.85.85-2.3Z" fill="#f9e8c7" />
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <span id="app-title">TarotPro</span>
+          <span class="brand-subtitle">月相占卜工作臺</span>
+        </span>
+      </div>
+      <div class="titlebar-caption" aria-hidden="true">
+        <span>NOCTURNE</span><i></i><span>ATELIER</span>
+      </div>
+      <div id="titlebar-actions">
+        <button id="btn-move" type="button" title="移動視窗" aria-label="移動視窗">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>
+        </button>
+        <button id="btn-min" type="button" title="最小化" aria-label="最小化視窗">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12"/></svg>
+        </button>
+        <button id="btn-quit" type="button" title="關閉" aria-label="關閉視窗">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+      </div>
+    </header>
 
-  <div id="toolbar">
-    <button id="btn-omen">抽牌</button>
-    <button id="btn-pick">選牌</button>
-    <button id="btn-shuffle">洗牌</button>
-    <button id="btn-interpret">解牌</button>
-    <button id="btn-save">保存</button>
-  </div>
-
-  <div id="toolbar2">
-    <button id="btn-deep">深度解牌</button>
-    <button id="btn-load">載入</button>
-    <button id="btn-end">結束占卜</button>
-  </div>
-
-  <input id="question-input" type="text" placeholder="輸入占卜問題（可留空）" />
-
-  <div id="deity-row">
-    <input id="deity-input" type="text" placeholder="祈求對象尊名以及語句（可留空）" />
-    <button id="btn-deity-lock" type="button" title="鎖定/解鎖輸入">鎖定</button>
-  </div>
-
-  <div class="module module-board" data-module="board">
-    <div class="module-head">
-      <span class="module-title">牌桌</span>
-      <div class="module-actions">
-        <button class="module-toggle" title="摺叠/展開">▾</button>
+    <div id="command-bar">
+      <div id="toolbar" role="toolbar" aria-label="占卜操作">
+        <button id="btn-omen" class="btn btn-gold" type="button" title="抽取一張牌">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></svg>
+          <span class="btn-label">抽牌</span>
+        </button>
+        <button id="btn-pick" class="btn btn-arcane" type="button" title="從牌組中親自選牌">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="3" width="12" height="18" rx="2"/><path d="M20 7v12a2 2 0 0 1-2 2H8"/><path d="M8 8h4M8 12h4"/></svg>
+          <span class="btn-label">選牌</span>
+        </button>
+        <button id="btn-shuffle" class="btn btn-quiet" type="button" title="開始新的一輪並重新洗牌">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg>
+          <span class="btn-label">洗牌</span>
+        </button>
+        <button id="btn-interpret" class="btn btn-amber" type="button" title="請 AI 解讀第一層牌面">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="btn-label">解牌</span>
+        </button>
+        <button id="btn-save" class="btn btn-jade" type="button" title="保存目前的牌陣與解讀">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+          <span class="btn-label">保存</span>
+        </button>
+      </div>
+      <span class="command-divider" aria-hidden="true"></span>
+      <div id="toolbar2" role="toolbar" aria-label="牌局操作">
+        <button id="btn-deep" class="btn btn-cyan" type="button" title="針對單棵牌樹深入解讀">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+          <span class="btn-label">深度解牌</span>
+        </button>
+        <button id="btn-load" class="btn btn-quiet" type="button" title="載入先前的占卜記錄">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v1H3V7Z"/><path d="M3 10h18l-2 9H5l-2-9Z"/></svg>
+          <span class="btn-label">載入</span>
+        </button>
+        <button id="btn-end" class="btn btn-rose" type="button" title="為這次占卜收束、寫下總結">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v9"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg>
+          <span class="btn-label">結束占卜</span>
+        </button>
       </div>
     </div>
-    <div class="module-content module-board-content">
-      <div id="tree-canvas">
-        <div id="tree-content">
-          <svg id="tree-lines"></svg>
-          <div id="card-tip" hidden></div>
+
+    <main id="app-main" class="app-main">
+      <section id="composer" class="composer" aria-label="占卜設定">
+        <label class="composer-field composer-field--question" for="question-input">
+          <svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z"/><path d="M8 9h8M8 13h5"/></svg>
+          <span class="sr-only">占卜問題</span>
+          <input id="question-input" type="text" placeholder="輸入占卜問題（可留空）" autocomplete="off" spellcheck="false" />
+          <span class="composer-enter-hint" aria-hidden="true">Enter 解牌</span>
+        </label>
+        <div id="deity-row">
+          <label class="composer-field composer-field--deity" for="deity-input">
+            <svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3c1.5 3.6 4.2 5.9 7 7-2.8 1.1-5.5 3.4-7 7-1.5-3.6-4.2-5.9-7-7 2.8-1.1 5.5-3.4 7-7Z"/><path d="M19 16.5l.55 1.45L21 18.5l-1.45.55L19 20.5l-.55-1.45L17 18.5l1.45-.55L19 16.5Z"/></svg>
+            <span class="sr-only">祈求對象尊名以及語句</span>
+            <input id="deity-input" type="text" placeholder="祈求對象尊名以及語句（可留空）" autocomplete="off" spellcheck="false" />
+          </label>
+          <button id="btn-deity-lock" type="button" title="鎖定/解鎖輸入">鎖定</button>
         </div>
+      </section>
+
+      <div id="workspace">
+        <section class="module module-board" data-module="board" aria-label="牌桌">
+          <div class="module-head">
+            <span class="module-title">牌桌</span>
+            <div class="module-actions">
+              <span class="module-hint">拖曳排列 · 懸停讀取牌意</span>
+              <button class="module-toggle" type="button" title="摺叠/展開" aria-label="摺叠或展開牌桌" aria-expanded="true">▾</button>
+            </div>
+          </div>
+          <div class="module-content module-board-content">
+            <div id="tree-canvas">
+              <div id="tree-content">
+                <svg id="tree-lines" aria-hidden="true" focusable="false"><g id="tree-links"></g></svg>
+                <div id="card-tip" hidden></div>
+              </div>
+            </div>
+            <div id="board-empty" class="board-empty">
+              <div class="empty-cards" aria-hidden="true">
+                <span class="empty-card empty-card--left"></span>
+                <span class="empty-card empty-card--center"></span>
+                <span class="empty-card empty-card--right"></span>
+              </div>
+              <p class="empty-eyebrow">THE FIRST CARD</p>
+              <p class="empty-title">讓第一張牌，回應你的問題</p>
+              <p class="empty-copy">寫下心念，抽牌或親自選牌；每張牌都會記住你的問題。</p>
+              <button id="empty-draw" class="btn btn-gold btn-small" type="button">
+                <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/></svg>
+                <span class="btn-label">抽第一張牌</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <aside id="reading-dock" class="reading-dock tabbed" aria-label="解讀卷軸">
+          <div class="reading-tabs" role="tablist" aria-label="解讀面板">
+            <button class="reading-tab" id="tab-bycard" type="button" role="tab" data-reading="bycard" aria-selected="true" aria-controls="module-bycard" tabindex="0" title="逐張解釋">
+              <span>逐張</span><i class="content-dot" aria-hidden="true"></i>
+            </button>
+            <button class="reading-tab" id="tab-result" type="button" role="tab" data-reading="result" aria-selected="false" aria-controls="module-result" tabindex="-1" title="解讀結果">
+              <span>解讀</span><i class="content-dot" aria-hidden="true"></i>
+            </button>
+            <button class="reading-tab" id="tab-deep" type="button" role="tab" data-reading="deep" aria-selected="false" aria-controls="module-deep" tabindex="-1" title="深度解牌">
+              <span>深解</span><i class="content-dot" aria-hidden="true"></i>
+            </button>
+            <button class="reading-tab" id="tab-summary" type="button" role="tab" data-reading="summary" aria-selected="false" aria-controls="module-summary" tabindex="-1" title="總結">
+              <span>總結</span><i class="content-dot" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div id="reading-stack" class="reading-stack">
+            <article class="module reading-module is-active" id="module-bycard" data-module="bycard" role="tabpanel" aria-labelledby="tab-bycard">
+              <div class="module-head">
+                <span class="module-title">逐張解釋</span>
+                <div class="module-actions">
+                  <button class="module-pop" type="button" title="獨立小窗" aria-label="在獨立小窗開啟逐張解釋">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+                  </button>
+                  <button class="module-toggle" type="button" title="摺叠/展開" aria-label="摺叠或展開逐張解釋" aria-expanded="true">▾</button>
+                </div>
+              </div>
+              <div class="module-content">
+                <div id="card-explanations" class="reading-body" hidden></div>
+                <div class="reading-empty" aria-hidden="true"><span class="reading-empty-glyph">✦</span><p>解牌後，每張牌的訊息會在此展開。</p></div>
+              </div>
+            </article>
+
+            <article class="module reading-module" id="module-result" data-module="result" role="tabpanel" aria-labelledby="tab-result">
+              <div class="module-head">
+                <span class="module-title">解讀結果</span>
+                <div class="module-actions">
+                  <button class="module-pop" type="button" title="獨立小窗" aria-label="在獨立小窗開啟解讀結果">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+                  </button>
+                  <button class="module-toggle" type="button" title="摺叠/展開" aria-label="摺叠或展開解讀結果" aria-expanded="true">▾</button>
+                </div>
+              </div>
+              <div class="module-content">
+                <div id="interpret-result" class="reading-body" hidden></div>
+                <div class="reading-empty" aria-hidden="true"><span class="reading-empty-glyph">✦</span><p>完成解牌後，整體牌意會在此停留。</p></div>
+              </div>
+            </article>
+
+            <article class="module reading-module" id="module-deep" data-module="deep" role="tabpanel" aria-labelledby="tab-deep">
+              <div class="module-head">
+                <span class="module-title">深度解牌</span>
+                <div class="module-actions">
+                  <button class="module-pop" type="button" title="獨立小窗" aria-label="在獨立小窗開啟深度解牌">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+                  </button>
+                  <button class="module-toggle" type="button" title="摺叠/展開" aria-label="摺叠或展開深度解牌" aria-expanded="true">▾</button>
+                </div>
+              </div>
+              <div class="module-content">
+                <div id="deep-result" class="reading-body" hidden></div>
+                <div class="reading-empty" aria-hidden="true"><span class="reading-empty-glyph">✦</span><p>選擇一棵牌樹，讓解讀再深一層。</p></div>
+              </div>
+            </article>
+
+            <article class="module reading-module" id="module-summary" data-module="summary" role="tabpanel" aria-labelledby="tab-summary">
+              <div class="module-head">
+                <span class="module-title">總結</span>
+                <div class="module-actions">
+                  <button class="module-pop" type="button" title="獨立小窗" aria-label="在獨立小窗開啟總結">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+                  </button>
+                  <button class="module-toggle" type="button" title="摺叠/展開" aria-label="摺叠或展開總結" aria-expanded="true">▾</button>
+                </div>
+              </div>
+              <div class="module-content">
+                <div id="summary-result" class="reading-body" hidden></div>
+                <div class="reading-empty" aria-hidden="true"><span class="reading-empty-glyph">✦</span><p>結束占卜時，可在此留下總結。</p></div>
+              </div>
+            </article>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <div id="status" role="status" aria-live="polite"></div>
+
+    <div id="picker-overlay" hidden>
+      <div id="picker-box" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+        <div id="picker-head">
+          <div class="picker-heading">
+            <span id="picker-title">選擇卡牌加入第一層</span>
+            <span class="picker-subtitle">傾聽直覺，挑選此刻與你相應的牌</span>
+          </div>
+          <button id="picker-close" type="button" title="關閉" aria-label="關閉選牌視窗">✕</button>
+        </div>
+        <div class="picker-hint">
+          <span><i class="picker-mark picker-mark--up"></i>左鍵：正位</span>
+          <span><i class="picker-mark picker-mark--down"></i>右鍵：逆位</span>
+        </div>
+        <div id="picker-grid"></div>
+      </div>
+    </div>
+
+    <div id="modal-overlay" hidden>
+      <div id="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div id="modal-head">
+          <span id="modal-title"></span>
+          <button id="modal-close" type="button" title="關閉" aria-label="關閉視窗">✕</button>
+        </div>
+        <div id="modal-body"></div>
       </div>
     </div>
   </div>
 
-  <div id="status"></div>
-
-  <div class="module" data-module="bycard">
-    <div class="module-head">
-      <span class="module-title">逐張解釋</span>
-      <div class="module-actions">
-        <button class="module-pop" title="獨立小窗">⧉</button>
-        <button class="module-toggle" title="摺叠/展開">▾</button>
-      </div>
-    </div>
-    <div class="module-content"><div id="card-explanations" hidden></div></div>
-  </div>
-
-  <div class="module" data-module="result">
-    <div class="module-head">
-      <span class="module-title">解讀結果</span>
-      <div class="module-actions">
-        <button class="module-pop" title="獨立小窗">⧉</button>
-        <button class="module-toggle" title="摺叠/展開">▾</button>
-      </div>
-    </div>
-    <div class="module-content"><div id="interpret-result" hidden></div></div>
-  </div>
-
-  <div class="module" data-module="deep">
-    <div class="module-head">
-      <span class="module-title">深度解牌</span>
-      <div class="module-actions">
-        <button class="module-pop" title="獨立小窗">⧉</button>
-        <button class="module-toggle" title="摺叠/展開">▾</button>
-      </div>
-    </div>
-    <div class="module-content"><div id="deep-result" hidden></div></div>
-  </div>
-
-  <div class="module" data-module="summary">
-    <div class="module-head">
-      <span class="module-title">總結</span>
-      <div class="module-actions">
-        <button class="module-pop" title="獨立小窗">⧉</button>
-        <button class="module-toggle" title="摺叠/展開">▾</button>
-      </div>
-    </div>
-    <div class="module-content"><div id="summary-result" hidden></div></div>
-  </div>
-
-  <div id="picker-overlay" hidden>
-    <div id="picker-box">
-      <div id="picker-head">
-        <span>選擇卡牌加入第一層</span>
-        <button id="picker-close" title="關閉">✕</button>
-      </div>
-      <div class="picker-hint">左鍵：正位　右鍵：逆位</div>
-      <div id="picker-grid"></div>
-    </div>
-  </div>
-
-  <div id="modal-overlay" hidden>
-    <div id="modal-box">
-      <div id="modal-head">
-        <span id="modal-title"></span>
-        <button id="modal-close" title="關閉">✕</button>
-      </div>
-      <div id="modal-body"></div>
-    </div>
-  </div>
-
+  <script src="lib/tarot-core.js"></script>
+  <script src="lib/result-view.js"></script>
   <script src="toast.js"></script>
   <script src="renderer.js"></script>
 </body>

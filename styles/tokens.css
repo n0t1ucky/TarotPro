@@ -1,0 +1,80 @@
+/* ==========================================================================
+   TarotPro v2 · Design tokens — Nocturne Atelier
+   Midnight velvet, aged gold and quiet candlelight.
+   ========================================================================== */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-deep: #070812;
+  --bg-mid: #0d0e20;
+  --bg-soft: #121329;
+  --panel: rgba(20, 21, 44, 0.78);
+  --panel-strong: rgba(23, 24, 48, 0.94);
+  --panel-soft: rgba(255, 255, 255, 0.035);
+  --ink: #0a0b17;
+  --ink-soft: rgba(6, 8, 21, 0.5);
+
+  /* Lines & dividers */
+  --line: rgba(226, 214, 255, 0.11);
+  --line-soft: rgba(226, 214, 255, 0.065);
+  --line-strong: rgba(236, 210, 166, 0.28);
+  --line-gold: rgba(233, 199, 143, 0.32);
+
+  /* Type */
+  --text: #f2eef9;
+  --text-soft: #d8d3e9;
+  --muted: #9da3c3;
+  --faint: #727a9d;
+  --gold: #e9c78f;
+  --gold-strong: #f7dfb4;
+  --gold-deep: #a67c46;
+  --violet: #c0abfa;
+  --violet-strong: #dfd2ff;
+  --violet-deep: #7461c7;
+  --cyan: #9bdfe5;
+  --cyan-deep: #3f98a8;
+  --emerald: #99dbbb;
+  --emerald-deep: #3c896c;
+  --amber: #f1be83;
+  --amber-deep: #b77a3e;
+  --rose: #ef9caf;
+  --rose-deep: #a54861;
+  --danger: #ff95a5;
+  --danger-bg: rgba(239, 120, 143, 0.09);
+
+  /* Menorah of depth colours (same hues as the original depth palette) */
+  --depth-0: #b7a0f2;
+  --depth-1: #8dd5df;
+  --depth-2: #efc186;
+  --depth-3: #ed9cb0;
+  --depth-4: #9ad6ad;
+
+  /* Geometry */
+  --radius-app: 18px;
+  --radius-xl: 16px;
+  --radius-lg: 13px;
+  --radius-md: 10px;
+  --radius-sm: 7px;
+  --radius-pill: 999px;
+
+  /* Typography */
+  --font-ui: "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+  --font-display: "Palatino Linotype", "Book Antiqua", Georgia, "Songti TC", "SimSun", "Microsoft JhengHei", serif;
+  --font-mono: "Cascadia Code", "Consolas", "Segoe UI", monospace;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 0.82, 0.28, 1);
+  --ease-spring: cubic-bezier(0.2, 1.35, 0.35, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 150ms;
+  --dur-base: 240ms;
+  --dur-slow: 460ms;
+
+  /* Elevation */
+  --shadow-panel: 0 22px 48px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --shadow-card: 0 9px 20px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  --shadow-pop: 0 28px 80px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.045) inset;
+  --glow-gold: 0 0 24px rgba(233, 199, 143, 0.24);
+  --glow-violet: 0 0 28px rgba(137, 112, 238, 0.22);
+}

@@ -1,32 +1,34 @@
+/* In-page fallback toast container (shared by the settings window and optional embeds) */
+
 #toast-container {
   position: fixed;
   left: 50%;
   bottom: 12px;
-  transform: translateX(-50%);
   z-index: 9999;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  transform: translateX(-50%);
   pointer-events: none;
 }
 
 .toast {
-  pointer-events: auto;
-  background: rgba(20, 22, 30, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: #fff;
-  border-radius: 6px;
-  padding: 8px 14px;
-  font-size: 12px;
-  line-height: 1.4;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
   max-width: 90%;
+  padding: 8px 14px;
+  pointer-events: auto;
+  border: 1px solid var(--line-gold, rgba(233, 199, 143, 0.3));
+  border-radius: 11px;
+  background: rgba(12, 13, 31, 0.97);
+  color: #f5f0fc;
+  font-size: 12px;
+  line-height: 1.45;
   text-align: center;
-  cursor: pointer;
-  animation: toast-in 0.2s ease-out;
-  user-select: text;
   white-space: pre-wrap;
+  cursor: pointer;
+  user-select: text;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  animation: toast-in 0.26s var(--ease-out, cubic-bezier(0.22, 0.82, 0.28, 1));
 }
 
 .toast.leaving {
@@ -38,10 +40,10 @@
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(7px) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
